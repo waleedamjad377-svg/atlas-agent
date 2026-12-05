@@ -1,8 +1,10 @@
 # Atlas
 
 A personal planning agent: it tracks tasks and deadlines, reads your Outlook
-email and Slack (read-only) to find what's due, and (coming soon) plans the
-week and drafts replies, always asking for approval before acting. It runs on **Google Gemini's free API tier** by default, with
+email and Slack (read-only) to find what's due, plans your week, and drafts
+replies, always asking for your approval before saving anything.
+
+It never sends anything: approved reply drafts are saved for you to send. It runs on **Google Gemini's free API tier** by default, with
 Anthropic Claude as an optional provider.
 
 ## How it works
@@ -29,10 +31,36 @@ only sees neutral types, so it never changes when you add a model or a source.
 | `atlas/sources/outlook.py` | Outlook mail via Microsoft Graph (read-only `Mail.Read`, device-code sign-in). |
 | `atlas/sources/slack.py` | Slack via a user token (read-only scopes). |
 | `atlas/sources/eml.py` | A folder of downloaded `.eml` emails. No sign-in needed. |
+| `atlas/planner.py` | Builds the week overview (exact dates and grouping) that the model plans from. |
 | `atlas/tools.py` | Tool specs (what the model sees) and the dispatcher that runs them. |
 | `atlas/db.py` | Task storage in SQLite. No AI code here. |
 | `atlas/config.py` | Settings from `.env`. |
 | `atlas/__main__.py` | Command-line chat. |
+
+## The approval gate
+
+Some tools change things you care about: `save_plan` and `save_reply_draft`.
+They are listed in `APPROVAL_REQUIRED` in `tools.py`. When the model calls one,
+the agent loop pauses and shows you exactly what would be saved:
+
+```
+============================================================
+Atlas wants to SAVE this reply draft (it will NOT be sent):
+
+To: Hamza Iqbal <hamza@example.edu>
+Subject: Re: FYP group meeting
+
+Hey Hamza, Wednesday at 4pm in the library works for me. See you then!
+============================================================
+Approve? [y/N]
+```
+
+Say no and you can give feedback ("make it more formal"); the model gets it
+and tries again. The model can only *propose*; you *approve*. If no approver
+is connected, these tools are always declined (safe by default).
+
+Try: *"plan my week"* or *"draft a reply to Hamza saying Wednesday works"*
+(with `EML_FOLDER=examples/emails`).
 
 ## Setup (Windows / PowerShell)
 

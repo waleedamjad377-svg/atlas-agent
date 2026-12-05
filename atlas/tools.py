@@ -9,12 +9,18 @@ Each tool has two halves:
 
 `run_tool` connects the two and turns every outcome into a string,
 because tool results go back to the model as text.
+
+Some tools change things the user cares about (saving a plan, writing a reply).
+Those are listed in APPROVAL_REQUIRED, and the agent loop pauses for a human
+yes/no before running them. The model can *propose*; only the user can *approve*.
 """
 
 import json
+from datetime import date
 from typing import Any, Callable
 
 from .db import TaskStore
+from .planner import week_overview
 from .sources import MessageHub
 
 TASK_TOOL_SPECS = [
@@ -59,6 +65,64 @@ TASK_TOOL_SPECS = [
 ]
 
 
+PLANNING_TOOL_SPECS = [
+    {
+        "name": "get_week_overview",
+        "description": (
+            "Get open tasks for a 7-day window, grouped by due day, plus overdue, "
+            "later and undated tasks. Call this before writing a weekly plan."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "start_date": {"type": "string", "description": "First day, YYYY-MM-DD. Defaults to today."},
+            },
+        },
+    },
+    {
+        "name": "save_plan",
+        "description": (
+            "Save a weekly plan. The user is shown the plan and must approve it "
+            "before it is saved. Write the plan day by day in plain text."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "week_start": {"type": "string", "description": "First day of the plan, YYYY-MM-DD."},
+                "plan": {"type": "string", "description": "The full plan text."},
+            },
+            "required": ["week_start", "plan"],
+        },
+    },
+    {
+        "name": "save_reply_draft",
+        "description": (
+            "Save a draft reply to a message. The user is shown the draft and must "
+            "approve it before it is saved. Atlas cannot send messages: the user "
+            "sends approved drafts themselves."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "Recipient name and/or email address."},
+                "subject": {"type": "string"},
+                "body": {"type": "string"},
+                "message_id": {"type": "string", "description": "Id of the message being replied to, if any."},
+            },
+            "required": ["to", "subject", "body"],
+        },
+    },
+    {
+        "name": "list_drafts",
+        "description": "List saved reply drafts, newest first.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+]
+
+# Tools that need a human "yes" before they run.
+APPROVAL_REQUIRED = {"save_plan", "save_reply_draft"}
+
+
 def message_tool_specs(hub: MessageHub) -> list[dict]:
     """Specs for reading messages. Built at runtime, because the list of
     sources (outlook, slack, eml) depends on what you've connected."""
@@ -96,7 +160,7 @@ def message_tool_specs(hub: MessageHub) -> list[dict]:
 
 def tool_specs(hub: MessageHub | None = None) -> list[dict]:
     """All tools the agent gets: task tools, plus message tools if any source is connected."""
-    specs = list(TASK_TOOL_SPECS)
+    specs = TASK_TOOL_SPECS + PLANNING_TOOL_SPECS
     if hub and hub.sources:
         specs += message_tool_specs(hub)
     return specs
@@ -108,6 +172,12 @@ def make_handlers(store: TaskStore, hub: MessageHub | None = None) -> dict[str, 
         "add_task": store.add,
         "list_tasks": store.list,
         "complete_task": store.complete,
+        "get_week_overview": lambda start_date=None: week_overview(
+            store.list(), date.fromisoformat(start_date) if start_date else date.today()
+        ),
+        "save_plan": store.save_plan,
+        "save_reply_draft": store.save_draft,
+        "list_drafts": store.list_drafts,
     }
     if hub and hub.sources:
         handlers["search_messages"] = hub.search

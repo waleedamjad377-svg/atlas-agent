@@ -11,7 +11,33 @@ from .sources import connect_sources
 
 def show_tool_call(name: str, args: dict) -> None:
     # Printing tool calls makes the agent's decisions visible while you learn.
-    print(f"  [tool] {name}({json.dumps(args)})")
+    text = json.dumps(args)
+    print(f"  [tool] {name}({text if len(text) < 150 else text[:147] + '...'})")
+
+
+def ask_approval(call) -> tuple[bool, str]:
+    """The human side of the approval gate: show exactly what would be saved."""
+    args = call.args
+    print("
+" + "=" * 60)
+    if call.name == "save_plan":
+        print(f"Atlas wants to SAVE this plan (week of {args.get('week_start')}):
+")
+        print(args.get("plan", ""))
+    elif call.name == "save_reply_draft":
+        print("Atlas wants to SAVE this reply draft (it will NOT be sent):
+")
+        print(f"To: {args.get('to')}
+Subject: {args.get('subject')}
+")
+        print(args.get("body", ""))
+    else:
+        print(f"Atlas wants to run {call.name} with:
+{json.dumps(args, indent=2)}")
+    print("=" * 60)
+    if input("Approve? [y/N] ").strip().lower() in {"y", "yes"}:
+        return True, ""
+    return False, input("What should change? (Enter to skip) ").strip()
 
 
 def main() -> None:
@@ -34,7 +60,7 @@ def main() -> None:
         if not user_input:
             continue
         try:
-            print(f"atlas> {agent.ask(user_input, on_tool_call=show_tool_call)}\n")
+            print(f"atlas> {agent.ask(user_input, on_tool_call=show_tool_call, approve=ask_approval)}\n")
         except Exception as e:  # e.g. network down, bad key, free-tier quota used up (429)
             print(f"atlas> [error] {type(e).__name__}: {e}\n")
 
