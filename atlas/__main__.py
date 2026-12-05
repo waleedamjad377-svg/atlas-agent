@@ -6,6 +6,7 @@ import sys
 from . import config
 from .agent import Agent
 from .db import TaskStore
+from .sources import connect_sources
 
 
 def show_tool_call(name: str, args: dict) -> None:
@@ -14,12 +15,15 @@ def show_tool_call(name: str, args: dict) -> None:
 
 
 def main() -> None:
+    hub = connect_sources()  # Outlook may print a sign-in code the first time
     try:
-        agent = Agent(TaskStore(config.DB_PATH))
+        agent = Agent(TaskStore(config.DB_PATH), hub=hub)
     except (RuntimeError, ValueError) as e:
         sys.exit(str(e))
 
-    print(f"Atlas is ready ({config.PROVIDER}). Type a message, or 'quit' to exit.\n")
+    sources = ", ".join(hub.sources) or "none (see README to connect Outlook/Slack)"
+    print(f"Atlas is ready ({config.PROVIDER}). Message sources: {sources}")
+    print("Type a message, or 'quit' to exit.\n")
     while True:
         try:
             user_input = input("you> ").strip()

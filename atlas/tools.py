@@ -15,8 +15,9 @@ import json
 from typing import Any, Callable
 
 from .db import TaskStore
+from .sources import MessageHub
 
-TOOL_SPECS = [
+TASK_TOOL_SPECS = [
     {
         "name": "add_task",
         "description": (
@@ -58,13 +59,60 @@ TOOL_SPECS = [
 ]
 
 
-def make_handlers(store: TaskStore) -> dict[str, Callable[..., Any]]:
+def message_tool_specs(hub: MessageHub) -> list[dict]:
+    """Specs for reading messages. Built at runtime, because the list of
+    sources (outlook, slack, eml) depends on what you've connected."""
+    names = list(hub.sources)
+    return [
+        {
+            "name": "search_messages",
+            "description": (
+                "Search the user's recent messages (email and chat), newest first. "
+                f"Connected sources: {', '.join(names)}. Returns previews and ids; "
+                "use read_message to see a full message. Leave query empty to list "
+                "recent messages."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Words to search for, e.g. 'deadline' or 'assignment'."},
+                    "days": {"type": "integer", "description": "How many days back to look. Defaults to 7."},
+                    "source": {"type": "string", "enum": names, "description": "Only search this source."},
+                    "limit": {"type": "integer", "description": "Max results. Defaults to 10."},
+                },
+            },
+        },
+        {
+            "name": "read_message",
+            "description": "Read the full text of one message, by an id from search_messages.",
+            "parameters": {
+                "type": "object",
+                "properties": {"message_id": {"type": "string"}},
+                "required": ["message_id"],
+            },
+        },
+    ]
+
+
+def tool_specs(hub: MessageHub | None = None) -> list[dict]:
+    """All tools the agent gets: task tools, plus message tools if any source is connected."""
+    specs = list(TASK_TOOL_SPECS)
+    if hub and hub.sources:
+        specs += message_tool_specs(hub)
+    return specs
+
+
+def make_handlers(store: TaskStore, hub: MessageHub | None = None) -> dict[str, Callable[..., Any]]:
     """Map each tool name to the function that implements it."""
-    return {
+    handlers = {
         "add_task": store.add,
         "list_tasks": store.list,
         "complete_task": store.complete,
     }
+    if hub and hub.sources:
+        handlers["search_messages"] = hub.search
+        handlers["read_message"] = hub.read
+    return handlers
 
 
 def run_tool(handlers: dict[str, Callable[..., Any]], name: str, args: dict) -> tuple[str, bool]:
@@ -80,4 +128,6 @@ def run_tool(handlers: dict[str, Callable[..., Any]], name: str, args: dict) -> 
         result = handler(**args)
     except (ValueError, TypeError) as e:
         return f"Error: {e}", True
+    except Exception as e:  # e.g. network or API errors from Outlook/Slack
+        return f"Error from {name}: {type(e).__name__}: {e}", True
     return json.dumps(result, indent=2), False

@@ -16,7 +16,7 @@ from atlas.db import TaskStore
 from atlas.providers import Reply, ToolCall, ToolResult
 from atlas.providers.claude import ClaudeProvider
 from atlas.providers.gemini import GeminiProvider
-from atlas.tools import TOOL_SPECS, make_handlers, run_tool
+from atlas.tools import TASK_TOOL_SPECS, make_handlers, run_tool
 
 
 @pytest.fixture
@@ -108,7 +108,7 @@ def test_gemini_provider_round_trip():
     )])
     sent = []
     client = NS(models=NS(generate_content=lambda **kw: sent.append(kw) or response))
-    provider = GeminiProvider("test-model", "system", TOOL_SPECS, client=client)
+    provider = GeminiProvider("test-model", "system", TASK_TOOL_SPECS, client=client)
 
     provider.add_user_message("done with task 3")
     reply = provider.generate()
@@ -127,7 +127,7 @@ def test_claude_provider_round_trip():
         NS(type="tool_use", id="toolu_1", name="list_tasks", input={}),
     ])
     client = NS(beta=NS(messages=NS(create=lambda **kw: response)))
-    provider = ClaudeProvider("test-model", "system", TOOL_SPECS, client=client)
+    provider = ClaudeProvider("test-model", "system", TASK_TOOL_SPECS, client=client)
     assert all(t["strict"] for t in provider.tools)
 
     provider.add_user_message("what's on my list?")

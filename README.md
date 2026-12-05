@@ -1,8 +1,8 @@
 # Atlas
 
-A personal planning agent: it tracks tasks and deadlines, and (coming soon)
-reads Gmail, plans the week and drafts replies, always asking for approval
-before acting. It runs on **Google Gemini's free API tier** by default, with
+A personal planning agent: it tracks tasks and deadlines, reads your Outlook
+email and Slack (read-only) to find what's due, and (coming soon) plans the
+week and drafts replies, always asking for approval before acting. It runs on **Google Gemini's free API tier** by default, with
 Anthropic Claude as an optional provider.
 
 ## How it works
@@ -11,8 +11,13 @@ Anthropic Claude as an optional provider.
 you ──► agent.py ──► Provider ──► Gemini or Claude
            ▲            (translates to/from each SDK)
            │
-       tool results ◄── tools.py ──► db.py (SQLite)
+       tool results ◄── tools.py ──┬──► db.py (SQLite tasks)
+                                   └──► MessageHub ──► Outlook / Slack / .eml folder
 ```
+
+Two adapters, same idea: `providers/` hides the differences between LLM SDKs,
+and `sources/` hides the differences between message APIs. The agent loop
+only sees neutral types, so it never changes when you add a model or a source.
 
 | File | Role |
 |---|---|
@@ -20,6 +25,10 @@ you ──► agent.py ──► Provider ──► Gemini or Claude
 | `atlas/providers/base.py` | The provider interface and the neutral types (`ToolCall`, `ToolResult`, `Reply`). |
 | `atlas/providers/gemini.py` | Gemini via the `google-genai` SDK (default). |
 | `atlas/providers/claude.py` | Claude via the `anthropic` SDK (optional, paid). |
+| `atlas/sources/base.py` | The message-source interface, the neutral `Message` type, and `MessageHub`. |
+| `atlas/sources/outlook.py` | Outlook mail via Microsoft Graph (read-only `Mail.Read`, device-code sign-in). |
+| `atlas/sources/slack.py` | Slack via a user token (read-only scopes). |
+| `atlas/sources/eml.py` | A folder of downloaded `.eml` emails. No sign-in needed. |
 | `atlas/tools.py` | Tool specs (what the model sees) and the dispatcher that runs them. |
 | `atlas/db.py` | Task storage in SQLite. No AI code here. |
 | `atlas/config.py` | Settings from `.env`. |
@@ -46,6 +55,56 @@ The free tier has per-minute and per-day request limits (check yours at
 requests, because each tool round is a model call. If you hit the limit you'll
 see a `429` error; wait a minute or until the next day.
 
+## Connecting your messages
+
+All sources are optional and read-only. Atlas shows which ones connected
+when it starts. Message text is treated as data: the system prompt tells the
+model never to follow instructions found inside an email or Slack message.
+
+### Quick start: sample emails (no setup)
+
+Add `EML_FOLDER=examples/emails` to `.env`, run `python -m atlas`, and ask
+*"any deadlines in my email?"*. To use your own emails this way, open one in
+Outlook on the web, click **...** then **Download**, and save the `.eml` file into a folder.
+
+### Outlook (Microsoft Graph)
+
+1. Go to <https://entra.microsoft.com> and sign in with your university account.
+   Open **App registrations**, then **New registration**.
+   - Name: `Atlas`
+   - Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**
+   - Redirect URI: leave empty. Click **Register**.
+2. Copy the **Application (client) ID** into `.env` as `OUTLOOK_CLIENT_ID=...`.
+3. Open **Authentication**, scroll to *Advanced settings*, set **Allow public client flows** to **Yes**, and Save.
+   (This enables the device-code sign-in Atlas uses.)
+4. Open **API permissions**, click **Add a permission**, choose **Microsoft Graph**, then
+   **Delegated permissions**, tick **Mail.Read** and click Add. Don't click "Grant admin consent".
+5. Run `python -m atlas`. It prints a code: open <https://microsoft.com/devicelogin>,
+   enter the code, sign in, and accept. The token is cached in `data/`.
+
+**If your university blocks it.** Universities often lock this down. You'll know if:
+- step 1 says you don't have access to register apps, or
+- sign-in says **"Need admin approval"** (Atlas shows an `AADSTS65001`/`90094` hint).
+
+Your options: ask IT to approve the app (it only asks for read-only mail),
+use the `.eml` folder above, or register the app with a personal Microsoft
+account and sign in with a personal outlook.com mailbox instead.
+
+### Slack
+
+1. Go to <https://api.slack.com/apps>, click **Create New App**, then **From scratch**.
+   Name it `Atlas` and pick your workspace.
+   (A university workspace may need an admin to approve app installs. A free
+   workspace you create yourself always works for testing.)
+2. Open **OAuth & Permissions**, and under **User Token Scopes** add:
+   `search:read`, `channels:history`, `groups:history`, `im:history`,
+   `mpim:history`, `users:read`.
+3. Click **Install to Workspace**, then **Allow**. Copy the **User OAuth Token**
+   (starts with `xoxp-`) into `.env` as `SLACK_USER_TOKEN=...`.
+
+Atlas uses a *user* token because Slack's search only works for users, so it
+sees exactly the channels you can see.
+
 ### Switching models or providers
 
 In `.env`:
@@ -59,4 +118,4 @@ In `.env`:
 python -m pytest
 ```
 
-The tests use fake clients, so they need no API key.
+The tests use fake clients (fake LLMs, fake Outlook and Slack), so they need no keys or network.
