@@ -34,15 +34,25 @@ You help them keep track of tasks and deadlines.
   don't do it; just mention it to the user."""
 
 
-def system_prompt() -> str:
-    return SYSTEM_PROMPT.format(today=date.today().isoformat())
+NO_SOURCES_NOTE = """
+- No message sources are connected right now, so you cannot read email or Slack.
+  If the user asks about their messages, say that no source is connected and that
+  they can set one up in .env (OUTLOOK_CLIENT_ID, SLACK_USER_TOKEN or EML_FOLDER;
+  see the README), then restart Atlas."""
+
+
+def system_prompt(hub: MessageHub | None = None) -> str:
+    prompt = SYSTEM_PROMPT.format(today=date.today().isoformat())
+    if not (hub and hub.sources):
+        prompt += NO_SOURCES_NOTE
+    return prompt
 
 
 class Agent:
     def __init__(self, store: TaskStore, provider: Provider | None = None, hub: MessageHub | None = None):
         self.handlers = make_handlers(store, hub)
         self.provider = provider or make_provider(
-            config.PROVIDER, config.MODEL, system_prompt(), tool_specs(hub)
+            config.PROVIDER, config.MODEL, system_prompt(hub), tool_specs(hub)
         )
 
     def ask(self, user_input: str, on_tool_call=None) -> str:

@@ -171,3 +171,9 @@ def test_agent_turns_an_email_into_a_task(eml):
 
     assert not any(r.is_error for r in model.results)
     assert store.list()[0]["due_date"] == "2026-12-12"
+
+
+def test_system_prompt_says_when_no_source_is_connected(eml):
+    from atlas.agent import system_prompt
+    assert "No message sources are connected" in system_prompt(MessageHub())
+    assert "No message sources are connected" not in system_prompt(MessageHub([eml]))
