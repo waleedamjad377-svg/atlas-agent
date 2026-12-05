@@ -54,6 +54,7 @@ class TaskStore:
         return [_to_dict(r) for r in self.conn.execute(sql)]
 
     def complete(self, task_id: int) -> dict:
+        task_id = int(task_id)  # some models send 3.0 instead of 3
         task = self.get(task_id)
         if task is None:
             raise ValueError(f"No task with id {task_id}")

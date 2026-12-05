@@ -1,7 +1,6 @@
 """Command-line chat with Atlas.  Run:  python -m atlas"""
 
 import json
-import os
 import sys
 
 from . import config
@@ -10,16 +9,17 @@ from .db import TaskStore
 
 
 def show_tool_call(name: str, args: dict) -> None:
-    # Printing tool calls makes the agent's reasoning visible while you learn.
+    # Printing tool calls makes the agent's decisions visible while you learn.
     print(f"  [tool] {name}({json.dumps(args)})")
 
 
 def main() -> None:
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        sys.exit("ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key.")
+    try:
+        agent = Agent(TaskStore(config.DB_PATH))
+    except (RuntimeError, ValueError) as e:
+        sys.exit(str(e))
 
-    agent = Agent(TaskStore(config.DB_PATH))
-    print("Atlas is ready. Type a message, or 'quit' to exit.\n")
+    print(f"Atlas is ready ({config.PROVIDER}). Type a message, or 'quit' to exit.\n")
     while True:
         try:
             user_input = input("you> ").strip()
@@ -27,8 +27,12 @@ def main() -> None:
             break
         if user_input.lower() in {"quit", "exit"}:
             break
-        if user_input:
+        if not user_input:
+            continue
+        try:
             print(f"atlas> {agent.ask(user_input, on_tool_call=show_tool_call)}\n")
+        except Exception as e:  # e.g. network down, bad key, free-tier quota used up (429)
+            print(f"atlas> [error] {type(e).__name__}: {e}\n")
 
 
 if __name__ == "__main__":
