@@ -9,7 +9,12 @@ from .base import Reply, ToolCall, ToolResult
 class GeminiProvider:
     def __init__(self, model: str, system: str, tool_specs: list[dict], client=None):
         # genai.Client() reads GEMINI_API_KEY from the environment.
-        self.client = client or genai.Client()
+        # Retry on 429 (free-tier rate limit) and 5xx, waiting longer each time.
+        self.client = client or genai.Client(http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(
+                attempts=5, initial_delay=5, max_delay=60, http_status_codes=[429, 500, 503],
+            ),
+        ))
         self.model = model
         self.contents: list[types.Content] = []  # the conversation history
         self.config = types.GenerateContentConfig(

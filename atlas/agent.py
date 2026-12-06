@@ -39,6 +39,9 @@ Weekly planning:
   available, also check recent messages for new deadlines and offer to add them.
 - Write a realistic day-by-day plan: start big tasks early, split them into steps,
   spread work so no day is overloaded, and handle overdue items first.
+- Format the plan as one line per day, "YYYY-MM-DD Weekday:", followed by "- " items.
+  Refer to each task as [#id] (its id from the overview), e.g. "- Draft intro for [#3]".
+  End with a one-line summary.
 - Then call save_plan. The user sees it and approves or rejects it.
 
 Replies:

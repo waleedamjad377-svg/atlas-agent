@@ -89,7 +89,13 @@ PLANNING_TOOL_SPECS = [
             "type": "object",
             "properties": {
                 "week_start": {"type": "string", "description": "First day of the plan, YYYY-MM-DD."},
-                "plan": {"type": "string", "description": "The full plan text."},
+                "plan": {
+                    "type": "string",
+                    "description": (
+                        'The full plan: a "YYYY-MM-DD Weekday:" line per day, then "- " items '
+                        "that refer to tasks as [#id]."
+                    ),
+                },
             },
             "required": ["week_start", "plan"],
         },
