@@ -40,7 +40,9 @@ class TaskStore:
         # ":memory:" gives a throwaway database, handy for tests.
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(path)
+        # check_same_thread=False: the web server may use this from different threads
+        # (it only ever runs one request at a time, see web.py).
+        self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row  # rows behave like dicts
         self.conn.executescript(SCHEMA)
         self.conn.commit()

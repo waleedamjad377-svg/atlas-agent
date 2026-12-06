@@ -36,6 +36,32 @@ only sees neutral types, so it never changes when you add a model or a source.
 | `atlas/db.py` | Task storage in SQLite. No AI code here. |
 | `atlas/config.py` | Settings from `.env`. |
 | `atlas/__main__.py` | Command-line chat. |
+| `atlas/web.py`, `atlas/static/` | Web app: FastAPI backend + React page. |
+
+## Web app
+
+```powershell
+python -m atlas.web      # then open http://127.0.0.1:8000
+```
+
+Chat on the left; your tasks, saved plan and reply drafts on the right. When
+Atlas wants to save something, an approval card appears with **Approve** and
+**Reject** (Reject lets you tell Atlas what to change). Tool calls show as
+small chips above each reply, so you can see what the agent did.
+
+How it fits together:
+
+- `atlas/web.py` is a small FastAPI server around the same `Agent` the CLI uses.
+  Chat goes through the model (`/api/chat`, `/api/approve`); the task list,
+  plan and drafts are plain database reads (`/api/tasks`, ...), no model needed.
+- **Pausing for approval across web requests.** In the terminal, Atlas can just
+  wait on `input()`. On the web, "ask the human" and "get the answer" are two
+  separate HTTP requests. So `Agent.run()` is a Python *generator*: it `yield`s
+  an approval request and freezes mid-loop; the server keeps it, and
+  `POST /api/approve` resumes it with `.send((approved, feedback))`.
+- `atlas/static/` is the React page. React loads from a CDN with `htm`
+  (JSX-like templates in plain JS), so there's no Node/npm build step.
+- No login: the server only listens on `127.0.0.1` (your own computer).
 
 ## The approval gate
 

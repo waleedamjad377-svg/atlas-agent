@@ -13,6 +13,7 @@ executes the calls, and for risky tools it asks a human first (the
 the Provider hides those differences (see providers/base.py).
 """
 
+from dataclasses import dataclass
 from datetime import date
 
 from . import config
@@ -91,12 +92,17 @@ class Agent:
             config.PROVIDER, config.MODEL, system_prompt(hub, config.USER_NAME), tool_specs(hub)
         )
 
-    def ask(self, user_input: str, on_tool_call=None, approve=None) -> str:
-        """Handle one user message; return Atlas's final text reply.
+    def run(self, user_input: str, on_tool_call=None):
+        """The agent loop as a *generator* that can pause for a human.
 
-        approve(call) is asked before any tool in APPROVAL_REQUIRED runs. It returns
-        (approved, feedback). With no approve function, those tools are always
-        declined: safe by default.
+        When a tool needs approval, it `yield`s an ApprovalRequest and freezes,
+        right in the middle of the loop. Whoever drives it later calls
+        `.send((approved, feedback))` to resume from exactly that spot. The final
+        reply comes out as the generator's return value (StopIteration.value).
+
+        Why a generator? In the terminal we can just block on input(). On the web,
+        "waiting for a human" spans two separate HTTP requests, so the loop must
+        be able to stop and continue later without losing its place.
         """
         self.provider.add_user_message(user_input)
 
@@ -112,18 +118,41 @@ class Agent:
                 call.args = clean_args(call.args)
                 if on_tool_call:
                     on_tool_call(call.name, call.args)
-                output, is_error = self._run(call, approve)
+
+                if call.name in APPROVAL_REQUIRED:
+                    # 3a. The approval gate. The model only *proposed* this; a human decides.
+                    approved, feedback = yield ApprovalRequest(call)
+                    if not approved:
+                        # Not an error: the model should adapt, not crash or retry blindly.
+                        note = f" Their feedback: {feedback}" if feedback else ""
+                        output, is_error = f"The user declined {call.name}; nothing was saved.{note}", False
+                    else:
+                        output, is_error = run_tool(self.handlers, call.name, call.args)
+                else:
+                    output, is_error = run_tool(self.handlers, call.name, call.args)
                 results.append(ToolResult(call=call, output=output, is_error=is_error))
             self.provider.add_tool_results(results)
 
         return "I stopped after too many steps. Could you rephrase or break the request down?"
 
-    def _run(self, call: ToolCall, approve) -> tuple[str, bool]:
-        # 3a. The approval gate. The model only *proposed* this call; a human decides.
-        if call.name in APPROVAL_REQUIRED:
-            approved, feedback = approve(call) if approve else (False, "")
-            if not approved:
-                # Not an error: the model should adapt, not crash or retry blindly.
-                note = f" Their feedback: {feedback}" if feedback else ""
-                return f"The user declined {call.name}; nothing was saved.{note}", False
-        return run_tool(self.handlers, call.name, call.args)
+    def ask(self, user_input: str, on_tool_call=None, approve=None) -> str:
+        """Run one user message to the end, answering approvals with approve(call).
+
+        approve(call) returns (approved, feedback). With no approve function,
+        risky tools are always declined: safe by default. (The CLI and evals use
+        this; the web app drives run() directly.)
+        """
+        steps = self.run(user_input, on_tool_call)
+        try:
+            request = next(steps)
+            while True:
+                decision = approve(request.call) if approve else (False, "")
+                request = steps.send(decision)
+        except StopIteration as done:
+            return done.value
+
+
+@dataclass
+class ApprovalRequest:
+    """What run() yields when it needs a human decision."""
+    call: ToolCall
