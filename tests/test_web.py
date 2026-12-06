@@ -130,3 +130,11 @@ def test_stream_reports_errors_as_an_event():
     client, _, _ = make_client([])
     events = read_stream(client.post("/api/approve/stream", json={"approved": True}))
     assert events == [{"type": "error", "status": 409, "detail": "Nothing is waiting for approval."}]
+
+
+def test_frontend_has_no_string_style_props():
+    # React only accepts style={{...}} objects; a string style="..." crashes the
+    # whole page when that element first renders (this once blanked the Week tab).
+    from pathlib import Path
+    app_js = (Path(__file__).parent.parent / "atlas" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'style="' not in app_js

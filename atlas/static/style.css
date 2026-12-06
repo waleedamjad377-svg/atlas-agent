@@ -264,6 +264,13 @@ main {
 .muted-sm { color: var(--muted); font-size: 12.5px; }
 .week-view { flex: 1; overflow: auto; padding: 16px; }
 .open-week { width: 100%; margin-bottom: 10px; }
+.empty-action { margin-top: 12px; }
+
+/* Shown by the error boundary when one panel crashes, instead of a blank page. */
+.crash { margin: auto; max-width: 360px; text-align: center; padding: 28px 16px; color: var(--muted); font-size: 14px; }
+.crash .big { font-size: 28px; display: block; margin-bottom: 6px; }
+.crash code { display: block; margin: 10px 0 14px; padding: 8px; border-radius: 8px; font-size: 12px;
+  background: var(--danger-soft); color: var(--danger); overflow-wrap: anywhere; }
 
 /* The grid is 7 columns when there's room. A container query looks at the
    width of the box it's in (not the whole window), so the same component

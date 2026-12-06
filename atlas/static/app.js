@@ -400,7 +400,7 @@ function Chat({ onChange, titles, name, view, setView, plan, tasks }) {
       ${plan
         ? html`<${WeekGrid} text=${plan.content} titles=${titles} tasks=${tasks} />`
         : html`<div class="empty"><span class="big">🗓️</span>No saved plan yet.<br/>
-            <button class="btn sm" style="margin-top:12px" onClick=${() => { setView("chat"); sendText("Plan my week"); }}>Plan my week</button></div>`}
+            <button class="btn sm empty-action" onClick=${() => { setView("chat"); sendText("Plan my week"); }}>Plan my week</button></div>`}
     </div>` : html`
     <div class="messages">
       ${messages.length === 0 && !busy && html`<${Welcome} onPick=${sendText} name=${name} />`}
@@ -552,6 +552,31 @@ function Sidebar({ data, onChange, titles, openWeek }) {
   </aside>`;
 }
 
+// An error boundary: if anything inside it throws while drawing, React shows this
+// fallback instead of unmounting the whole app (which is what makes a page go blank).
+// It has to be a class: function components can't catch render errors in React 18.
+class Boundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error("Atlas panel crashed:", error, info.componentStack);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return html`<section class="card"><div class="crash">
+      <span class="big">🧯</span>
+      This part of Atlas hit a bug, so it's switched off until you retry. The rest still works.
+      <code>${String(this.state.error.message || this.state.error)}</code>
+      <button class="btn sm" onClick=${() => { this.setState({ error: null }); this.props.onReset?.(); }}>Try again</button>
+    </div></section>`;
+  }
+}
+
 function ThemeToggle() {
   const [theme, setTheme] = useState(document.documentElement.dataset.theme);
   function toggle() {
@@ -604,9 +629,13 @@ function App() {
       </div>
     </header>
     <main>
-      <${Chat} onChange=${refresh} titles=${titles} name=${name}
-        view=${view} setView=${setView} plan=${data.plan} tasks=${data.tasks} />
-      <${Sidebar} data=${data} onChange=${refresh} titles=${titles} openWeek=${() => setView("week")} />
+      <${Boundary} onReset=${() => setView("chat")}>
+        <${Chat} onChange=${refresh} titles=${titles} name=${name}
+          view=${view} setView=${setView} plan=${data.plan} tasks=${data.tasks} />
+      <//>
+      <${Boundary}>
+        <${Sidebar} data=${data} onChange=${refresh} titles=${titles} openWeek=${() => setView("week")} />
+      <//>
     </main>
   </div>`;
 }
