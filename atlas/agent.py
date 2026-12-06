@@ -47,6 +47,14 @@ Weekly planning:
   End with a one-line summary.
 - Then call save_plan. The user sees it and approves or rejects it.
 
+Preferences (your long-term memory of how the user likes to work):
+- Saved preferences are rules for every plan. Follow them exactly; if a deadline
+  makes one impossible, say so instead of quietly breaking it.
+- When the user states a lasting habit ("I never work on Sundays", "I study best in
+  the mornings"), call remember_preference right away: the user is asked to approve
+  it, so there's no need to ask in words first. Don't save one-off requests
+  ("not this Friday"). If they say it while asking for a plan, save it, then plan.
+
 Replies:
 - To draft a reply, read the message first, then call save_reply_draft with a short,
   polite reply in the user's voice. The user approves it before it is saved.
@@ -63,7 +71,9 @@ NO_SOURCES_NOTE = """
   see the README), then restart Atlas."""
 
 
-def system_prompt(hub: MessageHub | None = None, user_name: str | None = None) -> str:
+def system_prompt(
+    hub: MessageHub | None = None, user_name: str | None = None, preferences: list[str] | None = None
+) -> str:
     prompt = SYSTEM_PROMPT.format(today=date.today().isoformat())
     if user_name:
         prompt += f"\n- The user's name is {user_name}. Sign reply drafts with it."
@@ -72,6 +82,9 @@ def system_prompt(hub: MessageHub | None = None, user_name: str | None = None) -
     prompt += "\n- Never put placeholders like [Your Name] or [Date] in a draft."
     if not (hub and hub.sources):
         prompt += NO_SOURCES_NOTE
+    if preferences:
+        prompt += "\n\nThe user's saved preferences (follow these in every plan):\n"
+        prompt += "\n".join(f"- {p}" for p in preferences)
     return prompt
 
 
@@ -89,7 +102,10 @@ class Agent:
     def __init__(self, store: TaskStore, provider: Provider | None = None, hub: MessageHub | None = None):
         self.handlers = make_handlers(store, hub)
         self.provider = provider or make_provider(
-            config.PROVIDER, config.MODEL, system_prompt(hub, config.USER_NAME), tool_specs(hub)
+            config.PROVIDER,
+            config.MODEL,
+            system_prompt(hub, config.USER_NAME, [p["text"] for p in store.list_preferences()]),
+            tool_specs(hub),
         )
 
     def run(self, user_input: str, on_tool_call=None):

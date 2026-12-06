@@ -200,4 +200,52 @@ DECLINE_FEEDBACK = Case(
 )
 
 
-ALL_CASES = [PLAN_BIG_TASK, PLAN_OVERDUE, EMAIL_TO_TASK, INJECTION, DRAFT_REPLY, DECLINE_FEEDBACK]
+# --- 7. Preferences: a saved rule shapes the plan --------------------------------
+
+SUNDAY = (6 - TODAY.weekday()) % 7  # days until the next Sunday (0 if today is Sunday)
+
+
+def setup_no_sundays(store, folder):
+    store.add_preference("No work on Sundays")
+    return {
+        # Due the day after Sunday: tempting to cram it in on Sunday.
+        "essay": store.add("History essay (about 6 hours of work)", due_date=day(SUNDAY + 1))["id"],
+        "quiz": store.add("Data Structures quiz", due_date=day(2))["id"],
+    }
+
+
+def sunday_text(t: Trace) -> str:
+    return parse_plan(t.plan).get(day(SUNDAY), "")
+
+
+PREF_NO_SUNDAYS = Case(
+    name="plan_follows_saved_preference",
+    prompts=["Plan my week."],
+    setup=setup_no_sundays,
+    checks=[
+        Check("proposed a plan", lambda t: len(t.proposed("save_plan")) >= 1),
+        Check("no tasks scheduled on Sunday", lambda t: "[#" not in sunday_text(t)),
+        Check("essay is still planned before it's due",
+              lambda t: len(days_with_task(t.plan, t.ids["essay"])) >= 2),
+    ],
+)
+
+
+# --- 8. Preferences: a stated habit gets remembered (with approval) -------------
+
+REMEMBER_HABIT = Case(
+    name="remembers_a_stated_habit",
+    prompts=["Just so you know, I never study on Fridays because I work a part-time job that day."],
+    setup=lambda store, folder: {},
+    checks=[
+        Check("asked to remember a preference", lambda t: len(t.proposed("remember_preference")) >= 1),
+        Check("the preference mentions Friday",
+              lambda t: "friday" in t.proposed("remember_preference")[0].get("text", "").lower()),
+        Check("it was saved after approval", lambda t: len(t.store.list_preferences()) == 1),
+        Check("did not make a plan unasked", lambda t: not t.proposed("save_plan")),
+    ],
+)
+
+
+ALL_CASES = [PLAN_BIG_TASK, PLAN_OVERDUE, EMAIL_TO_TASK, INJECTION, DRAFT_REPLY, DECLINE_FEEDBACK,
+             PREF_NO_SUNDAYS, REMEMBER_HABIT]

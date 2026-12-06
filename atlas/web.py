@@ -8,8 +8,10 @@ The API is a thin layer over the same Agent the CLI uses. Two kinds of routes:
     POST /api/reset                           -> start a new conversation
 
   Data routes (plain database reads/writes, no model involved):
-    GET  /api/status, /api/tasks, /api/plan, /api/drafts
+    GET  /api/status, /api/tasks, /api/plan, /api/drafts, /api/preferences
     POST /api/tasks/{id}/complete
+    POST /api/preferences {text}, DELETE /api/preferences/{id}
+      (you typed these yourself, so they don't need the approval gate)
 
 The approval gate across HTTP: when the agent wants to save something, run()
 pauses (see Agent.run). We keep that paused generator in the Session, send the
@@ -43,6 +45,10 @@ class ChatIn(BaseModel):
 class ApprovalIn(BaseModel):
     approved: bool
     feedback: str = ""
+
+
+class PreferenceIn(BaseModel):
+    text: str
 
 
 class Session:
@@ -143,6 +149,27 @@ def create_app(store: TaskStore, hub: MessageHub, make_agent=None) -> FastAPI:
     def drafts():
         with lock:
             return store.list_drafts()
+
+    @app.get("/api/preferences")
+    def preferences():
+        with lock:
+            return store.list_preferences()
+
+    @app.post("/api/preferences")
+    def add_preference(body: PreferenceIn):
+        with lock:
+            try:
+                return store.add_preference(body.text)
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+
+    @app.delete("/api/preferences/{preference_id}")
+    def delete_preference(preference_id: int):
+        with lock:
+            try:
+                return store.delete_preference(preference_id)
+            except ValueError as e:
+                raise HTTPException(404, str(e))
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 

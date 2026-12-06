@@ -55,6 +55,8 @@ const STEPS = {
   save_plan: ["🗓️", "Proposed a plan"],
   save_reply_draft: ["✍️", "Drafted a reply"],
   list_drafts: ["📝", "Checked drafts"],
+  remember_preference: ["💡", "Suggested a preference"],
+  list_preferences: ["💡", "Checked your preferences"],
 };
 
 // Turn the plan text ("2026-12-07 Monday:\n- Start [#3]") into day objects.
@@ -143,6 +145,10 @@ function ApprovalCard({ approval, onAnswer, busy, titles }) {
   } else if (tool === "save_reply_draft") {
     title = "Save this reply draft?";
     body = html`<${EmailView} to=${args.to} subject=${args.subject} body=${args.body} />`;
+  } else if (tool === "remember_preference") {
+    title = "Remember this about you?";
+    body = html`<div class="pref-proposal">💡 ${args.text}</div>
+      <div class="approval-note">Atlas will follow this in every future plan. You can delete it any time in the "You" tab.</div>`;
   } else {
     title = `Run ${tool}?`;
     body = html`<pre>${JSON.stringify(args, null, 2)}</pre>`;
@@ -324,11 +330,56 @@ function Drafts({ drafts }) {
   </div>`);
 }
 
+const PREF_EXAMPLES = ["No work on Sundays", "I study best in the mornings", "Max 3 hours of work on Fridays"];
+
+function Preferences({ preferences, onChange }) {
+  // Things you type here are your own words, so they're saved straight away.
+  // When Atlas suggests one in chat, it goes through the approval card instead.
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+
+  async function add(value) {
+    if (!value.trim()) return;
+    try {
+      await api("/api/preferences", { text: value });
+      setText(""); setError("");
+      onChange();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function remove(id) {
+    await fetch(`/api/preferences/${id}`, { method: "DELETE" });
+    onChange();
+  }
+
+  return html`<div class="prefs">
+    <p class="prefs-intro">Atlas follows these every time it plans your week.</p>
+    <form class="pref-add" onSubmit=${(e) => { e.preventDefault(); add(text); }}>
+      <input value=${text} placeholder="e.g. No work on Sundays" onInput=${(e) => setText(e.target.value)} />
+      <button class="btn sm" disabled=${!text.trim()}>Add</button>
+    </form>
+    ${error && html`<div class="pref-error">${error}</div>`}
+    ${preferences.length
+      ? preferences.map((p) => html`<div key=${p.id} class="pref">
+          <span>💡 ${p.text}</span>
+          <button class="icon-btn sm" title="Forget this" aria-label=${`Forget: ${p.text}`} onClick=${() => remove(p.id)}>✕</button>
+        </div>`)
+      : html`<div class="empty small">
+          Nothing yet. Try one of these, or just tell Atlas in chat:
+          <div class="pref-examples">
+            ${PREF_EXAMPLES.map((ex) => html`<button key=${ex} class="chip" onClick=${() => add(ex)}>+ ${ex}</button>`)}
+          </div>
+        </div>`}
+  </div>`;
+}
+
 function Sidebar({ data, onChange, titles }) {
   const [tab, setTab] = useState("tasks");
   const overdue = data.tasks.filter((t) => t.due_date && daysFromToday(t.due_date) < 0).length;
   const thisWeek = data.tasks.filter((t) => t.due_date && daysFromToday(t.due_date) >= 0 && daysFromToday(t.due_date) < 7).length;
-  const tabs = [["tasks", "Tasks", data.tasks.length], ["plan", "Plan", null], ["drafts", "Drafts", data.drafts.length]];
+  const tabs = [["tasks", "Tasks", data.tasks.length], ["plan", "Plan", null], ["drafts", "Drafts", data.drafts.length], ["you", "You", data.preferences.length]];
 
   return html`<aside class="card side">
     <div class="stats">
@@ -348,6 +399,7 @@ function Sidebar({ data, onChange, titles }) {
         ? html`<${PlanView} text=${data.plan.content} titles=${titles} />`
         : html`<div class="empty"><span class="big">🗓️</span>No saved plan yet.<br/>Ask Atlas to plan your week.</div>`)}
       ${tab === "drafts" && html`<${Drafts} drafts=${data.drafts} />`}
+      ${tab === "you" && html`<${Preferences} preferences=${data.preferences} onChange=${onChange} />`}
     </div>
   </aside>`;
 }
@@ -367,14 +419,15 @@ function ThemeToggle() {
 
 function App() {
   const [status, setStatus] = useState(null);
-  const [data, setData] = useState({ tasks: [], plan: null, drafts: [] });
+  const [data, setData] = useState({ tasks: [], plan: null, drafts: [], preferences: [] });
   const [allTasks, setAllTasks] = useState([]);
 
   async function refresh() {
-    const [tasks, all, plan, drafts] = await Promise.all([
+    const [tasks, all, plan, drafts, preferences] = await Promise.all([
       api("/api/tasks"), api("/api/tasks?include_done=true"), api("/api/plan"), api("/api/drafts"),
+      api("/api/preferences"),
     ]);
-    setData({ tasks, plan, drafts });
+    setData({ tasks, plan, drafts, preferences });
     setAllTasks(all);
   }
 

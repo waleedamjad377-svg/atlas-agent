@@ -1,4 +1,4 @@
-"""Storage in SQLite: tasks, saved weekly plans, and reply drafts.
+"""Storage in SQLite: tasks, saved weekly plans, reply drafts and preferences.
 
 This module knows nothing about Claude. It is plain Python + SQL, so it
 can be tested on its own and reused later (e.g. by a FastAPI backend).
@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS drafts (
     to_addr    TEXT NOT NULL,
     subject    TEXT NOT NULL,
     body       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS preferences (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    text       TEXT NOT NULL,       -- e.g. "No work on Sundays"
     created_at TEXT NOT NULL
 );
 """
@@ -108,6 +113,30 @@ class TaskStore:
 
     def list_drafts(self) -> list[dict]:
         return [dict(r) for r in self.conn.execute("SELECT * FROM drafts ORDER BY id DESC")]
+
+
+    # --- preferences (Atlas's long-term memory about how you like to work) --
+
+    def add_preference(self, text: str) -> dict:
+        text = text.strip()
+        if not text:
+            raise ValueError("A preference can't be empty")
+        cur = self.conn.execute(
+            "INSERT INTO preferences (text, created_at) VALUES (?, ?)", (text, _now())
+        )
+        self.conn.commit()
+        return {"preference_id": cur.lastrowid, "text": text, "saved": True}
+
+    def list_preferences(self) -> list[dict]:
+        return [dict(r) for r in self.conn.execute("SELECT * FROM preferences ORDER BY id")]
+
+    def delete_preference(self, preference_id: int) -> dict:
+        preference_id = int(preference_id)
+        cur = self.conn.execute("DELETE FROM preferences WHERE id = ?", (preference_id,))
+        self.conn.commit()
+        if cur.rowcount == 0:
+            raise ValueError(f"No preference with id {preference_id}")
+        return {"preference_id": preference_id, "deleted": True}
 
 
 def _now() -> str:

@@ -70,7 +70,8 @@ PLANNING_TOOL_SPECS = [
         "name": "get_week_overview",
         "description": (
             "Get open tasks for a 7-day window, grouped by due day, plus overdue, "
-            "later and undated tasks. Call this before writing a weekly plan."
+            "later and undated tasks, and the user's saved preferences. "
+            "Call this before writing a weekly plan."
         ),
         "parameters": {
             "type": "object",
@@ -125,8 +126,31 @@ PLANNING_TOOL_SPECS = [
     },
 ]
 
+PREFERENCE_TOOL_SPECS = [
+    {
+        "name": "remember_preference",
+        "description": (
+            "Remember a lasting preference about how the user likes to work, e.g. "
+            '"No work on Sundays" or "Study best in the mornings". The user must '
+            "approve it before it is saved. Only for lasting habits, not one-off requests."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "The preference as one short sentence."},
+            },
+            "required": ["text"],
+        },
+    },
+    {
+        "name": "list_preferences",
+        "description": "List the user's saved preferences.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+]
+
 # Tools that need a human "yes" before they run.
-APPROVAL_REQUIRED = {"save_plan", "save_reply_draft"}
+APPROVAL_REQUIRED = {"save_plan", "save_reply_draft", "remember_preference"}
 
 
 def message_tool_specs(hub: MessageHub) -> list[dict]:
@@ -166,7 +190,7 @@ def message_tool_specs(hub: MessageHub) -> list[dict]:
 
 def tool_specs(hub: MessageHub | None = None) -> list[dict]:
     """All tools the agent gets: task tools, plus message tools if any source is connected."""
-    specs = TASK_TOOL_SPECS + PLANNING_TOOL_SPECS
+    specs = TASK_TOOL_SPECS + PLANNING_TOOL_SPECS + PREFERENCE_TOOL_SPECS
     if hub and hub.sources:
         specs += message_tool_specs(hub)
     return specs
@@ -178,12 +202,16 @@ def make_handlers(store: TaskStore, hub: MessageHub | None = None) -> dict[str, 
         "add_task": store.add,
         "list_tasks": store.list,
         "complete_task": store.complete,
-        "get_week_overview": lambda start_date=None: week_overview(
-            store.list(), date.fromisoformat(start_date) if start_date else date.today()
-        ),
+        "get_week_overview": lambda start_date=None: {
+            **week_overview(store.list(), date.fromisoformat(start_date) if start_date else date.today()),
+            # The plan must respect these, so they travel with the overview.
+            "preferences": [p["text"] for p in store.list_preferences()],
+        },
         "save_plan": store.save_plan,
         "save_reply_draft": store.save_draft,
         "list_drafts": store.list_drafts,
+        "remember_preference": store.add_preference,
+        "list_preferences": store.list_preferences,
     }
     if hub and hub.sources:
         handlers["search_messages"] = hub.search

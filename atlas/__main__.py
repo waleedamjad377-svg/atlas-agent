@@ -26,6 +26,9 @@ def ask_approval(call) -> tuple[bool, str]:
         print("Atlas wants to SAVE this reply draft (it will NOT be sent):\n")
         print(f"To: {args.get('to')}\nSubject: {args.get('subject')}\n")
         print(args.get("body", ""))
+    elif call.name == "remember_preference":
+        print("Atlas wants to REMEMBER this preference (used in every future plan):\n")
+        print(f"  {args.get('text', '')}")
     else:
         print(f"Atlas wants to run {call.name} with:\n{json.dumps(args, indent=2)}")
     print("=" * 60)
