@@ -29,3 +29,11 @@ def test_approval_prompt_yes_and_no_with_feedback(monkeypatch, capsys):
     answers = iter(["n", "more formal please"])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     assert ask_approval(call) == (False, "more formal please")
+
+
+def test_approval_prompt_asks_again_on_anything_but_yes_or_no(monkeypatch, capsys):
+    call = ToolCall("1", "save_plan", {"week_start": "2026-12-07", "plan": "..."})
+    answers = iter(["draft a reply to Hamza", "", "maybe", "y"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    assert ask_approval(call) == (True, "")
+    assert capsys.readouterr().out.count("Please type y") == 3

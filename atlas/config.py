@@ -26,6 +26,8 @@ def _path(value: str) -> Path:
 PROVIDER = os.getenv("ATLAS_PROVIDER", "gemini").lower()
 # Leave unset to use the provider's default model (see providers/__init__.py).
 MODEL = os.getenv("ATLAS_MODEL") or None
+# Your name, used to sign reply drafts. Optional.
+USER_NAME = os.getenv("ATLAS_USER_NAME", "").strip() or None
 DB_PATH = _path(os.getenv("ATLAS_DB_PATH", "data/atlas.db"))
 
 # Message sources. Each is optional: leave it blank to turn that source off.

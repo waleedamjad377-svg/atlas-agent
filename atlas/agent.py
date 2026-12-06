@@ -62,18 +62,33 @@ NO_SOURCES_NOTE = """
   see the README), then restart Atlas."""
 
 
-def system_prompt(hub: MessageHub | None = None) -> str:
+def system_prompt(hub: MessageHub | None = None, user_name: str | None = None) -> str:
     prompt = SYSTEM_PROMPT.format(today=date.today().isoformat())
+    if user_name:
+        prompt += f"\n- The user's name is {user_name}. Sign reply drafts with it."
+    else:
+        prompt += "\n- You don't know the user's name: end reply drafts with just \"Best,\"."
+    prompt += "\n- Never put placeholders like [Your Name] or [Date] in a draft."
     if not (hub and hub.sources):
         prompt += NO_SOURCES_NOTE
     return prompt
+
+
+def clean_args(args: dict) -> dict:
+    """Fix a common model quirk: writing a backslash + "n" instead of a real
+    line break inside text. Only applied to text with no real line breaks,
+    so text that's already fine is left alone."""
+    return {
+        key: value.replace("\\n", "\n") if isinstance(value, str) and "\\n" in value and "\n" not in value else value
+        for key, value in args.items()
+    }
 
 
 class Agent:
     def __init__(self, store: TaskStore, provider: Provider | None = None, hub: MessageHub | None = None):
         self.handlers = make_handlers(store, hub)
         self.provider = provider or make_provider(
-            config.PROVIDER, config.MODEL, system_prompt(hub), tool_specs(hub)
+            config.PROVIDER, config.MODEL, system_prompt(hub, config.USER_NAME), tool_specs(hub)
         )
 
     def ask(self, user_input: str, on_tool_call=None, approve=None) -> str:
@@ -94,6 +109,7 @@ class Agent:
             # then send all the results back together.
             results = []
             for call in reply.tool_calls:
+                call.args = clean_args(call.args)
                 if on_tool_call:
                     on_tool_call(call.name, call.args)
                 output, is_error = self._run(call, approve)

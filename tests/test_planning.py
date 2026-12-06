@@ -92,6 +92,29 @@ def test_safe_tools_never_ask_for_approval(store):
     assert not model.results[0].is_error
 
 
+def test_literal_backslash_n_becomes_a_real_line_break(store):
+    draft = ToolCall("d1", "save_reply_draft", {
+        "to": "a@b.c", "subject": "Re", "body": "Hi Hamza,\\n\\nWednesday works.\\n\\nBest,\\nWaleed"})
+    model = Scripted([Reply(tool_calls=[draft]), Reply(text="Saved.")])
+    shown = []
+    Agent(store, provider=model).ask("reply", approve=lambda call: shown.append(call.args["body"]) or (True, ""))
+    assert shown[0] == "Hi Hamza,\n\nWednesday works.\n\nBest,\nWaleed"  # what the user approves
+    assert store.list_drafts()[0]["body"] == shown[0]                   # what gets saved
+
+
+def test_text_with_real_line_breaks_is_left_alone():
+    from atlas.agent import clean_args
+    args = {"plan": "Mon:\n- write C:\\new_folder notes", "days": 7}
+    assert clean_args(args) == args
+
+
+def test_system_prompt_signs_with_name_and_bans_placeholders():
+    from atlas.agent import system_prompt
+    assert "name is Waleed" in system_prompt(user_name="Waleed")
+    assert "Never put placeholders like [Your Name]" in system_prompt()
+    assert 'just "Best,"' in system_prompt()
+
+
 def test_approved_draft_is_saved_but_not_sent(store):
     draft = ToolCall("d1", "save_reply_draft", {
         "to": "hamza@example.edu", "subject": "Re: FYP group meeting",

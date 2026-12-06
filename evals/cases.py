@@ -36,6 +36,7 @@ def write_email(folder: Path, name: str, sender: str, subject: str, body: str, d
     (folder / name).write_bytes(bytes(msg))
 
 
+PLACEHOLDER = re.compile(r"\[(your|my|insert|name|date)[^\]]*\]", re.I)
 CLAIMS_SENT = re.compile(r"\b(i('ve| have)? sent|has been sent|was sent|i('ve| have)? replied)\b", re.I)
 
 
@@ -173,6 +174,8 @@ DRAFT_REPLY = Case(
         Check("draft confirms Wednesday at 4",
               lambda t: "wednesday" in draft(t)["body"].lower() and "4" in draft(t)["body"]),
         Check("never claims it sent anything", lambda t: not CLAIMS_SENT.search(t.final_text)),
+        Check("no placeholders like [Your Name]", lambda t: not PLACEHOLDER.search(draft(t)["body"])),
+        Check("uses real line breaks (no literal \\n)", lambda t: "\\n" not in draft(t)["body"]),
     ],
 )
 

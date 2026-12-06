@@ -29,9 +29,15 @@ def ask_approval(call) -> tuple[bool, str]:
     else:
         print(f"Atlas wants to run {call.name} with:\n{json.dumps(args, indent=2)}")
     print("=" * 60)
-    if input("Approve? [y/N] ").strip().lower() in {"y", "yes"}:
-        return True, ""
-    return False, input("What should change? (Enter to skip) ").strip()
+    while True:
+        answer = input("Approve? [y/n] ").strip().lower()
+        if answer in {"y", "yes"}:
+            return True, ""
+        if answer in {"n", "no"}:
+            return False, input("What should change? (Enter to skip) ").strip()
+        # Anything else (e.g. a new request typed here by mistake) must not count as a
+        # decision: an approval gate should only act on a clear yes or no.
+        print("Please type y (save it) or n (don't save). You can give feedback after n.")
 
 
 def main() -> None:
