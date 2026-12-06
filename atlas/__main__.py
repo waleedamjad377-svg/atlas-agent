@@ -18,22 +18,16 @@ def show_tool_call(name: str, args: dict) -> None:
 def ask_approval(call) -> tuple[bool, str]:
     """The human side of the approval gate: show exactly what would be saved."""
     args = call.args
-    print("
-" + "=" * 60)
+    print("\n" + "=" * 60)
     if call.name == "save_plan":
-        print(f"Atlas wants to SAVE this plan (week of {args.get('week_start')}):
-")
+        print(f"Atlas wants to SAVE this plan (week of {args.get('week_start')}):\n")
         print(args.get("plan", ""))
     elif call.name == "save_reply_draft":
-        print("Atlas wants to SAVE this reply draft (it will NOT be sent):
-")
-        print(f"To: {args.get('to')}
-Subject: {args.get('subject')}
-")
+        print("Atlas wants to SAVE this reply draft (it will NOT be sent):\n")
+        print(f"To: {args.get('to')}\nSubject: {args.get('subject')}\n")
         print(args.get("body", ""))
     else:
-        print(f"Atlas wants to run {call.name} with:
-{json.dumps(args, indent=2)}")
+        print(f"Atlas wants to run {call.name} with:\n{json.dumps(args, indent=2)}")
     print("=" * 60)
     if input("Approve? [y/N] ").strip().lower() in {"y", "yes"}:
         return True, ""
