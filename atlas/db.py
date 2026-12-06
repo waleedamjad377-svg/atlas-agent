@@ -114,6 +114,18 @@ class TaskStore:
     def list_drafts(self) -> list[dict]:
         return [dict(r) for r in self.conn.execute("SELECT * FROM drafts ORDER BY id DESC")]
 
+    def get_draft(self, draft_id: int) -> dict | None:
+        row = self.conn.execute("SELECT * FROM drafts WHERE id = ?", (int(draft_id),)).fetchone()
+        return dict(row) if row else None
+
+    def delete_draft(self, draft_id: int) -> dict:
+        draft_id = int(draft_id)  # some models send 3.0 instead of 3
+        cur = self.conn.execute("DELETE FROM drafts WHERE id = ?", (draft_id,))
+        self.conn.commit()
+        if cur.rowcount == 0:
+            raise ValueError(f"No draft with id {draft_id}")
+        return {"draft_id": draft_id, "deleted": True}
+
 
     # --- preferences (Atlas's long-term memory about how you like to work) --
 

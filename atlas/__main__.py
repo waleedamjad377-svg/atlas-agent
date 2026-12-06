@@ -15,8 +15,8 @@ def show_tool_call(name: str, args: dict) -> None:
     print(f"  [tool] {name}({text if len(text) < 150 else text[:147] + '...'})")
 
 
-def ask_approval(call) -> tuple[bool, str]:
-    """The human side of the approval gate: show exactly what would be saved."""
+def ask_approval(call, store: TaskStore | None = None) -> tuple[bool, str]:
+    """The human side of the approval gate: show exactly what would change."""
     args = call.args
     print("\n" + "=" * 60)
     if call.name == "save_plan":
@@ -29,6 +29,14 @@ def ask_approval(call) -> tuple[bool, str]:
     elif call.name == "remember_preference":
         print("Atlas wants to REMEMBER this preference (used in every future plan):\n")
         print(f"  {args.get('text', '')}")
+    elif call.name == "delete_draft":
+        # Show the draft itself: "delete draft 3" alone doesn't tell you what you'd lose.
+        draft = store.get_draft(args.get("draft_id", 0)) if store else None
+        print(f"Atlas wants to DELETE draft #{args.get('draft_id')}:\n")
+        if draft:
+            print(f"To: {draft['to_addr']}\nSubject: {draft['subject']}\n\n{draft['body']}")
+        else:
+            print("(There's no draft with that id, so nothing would be deleted.)")
     else:
         print(f"Atlas wants to run {call.name} with:\n{json.dumps(args, indent=2)}")
     print("=" * 60)
@@ -46,7 +54,8 @@ def ask_approval(call) -> tuple[bool, str]:
 def main() -> None:
     hub = connect_sources()  # Outlook may print a sign-in code the first time
     try:
-        agent = Agent(TaskStore(config.DB_PATH), hub=hub)
+        store = TaskStore(config.DB_PATH)
+        agent = Agent(store, hub=hub)
     except (RuntimeError, ValueError) as e:
         sys.exit(str(e))
 
@@ -63,7 +72,7 @@ def main() -> None:
         if not user_input:
             continue
         try:
-            print(f"atlas> {agent.ask(user_input, on_tool_call=show_tool_call, approve=ask_approval)}\n")
+            print(f"atlas> {agent.ask(user_input, on_tool_call=show_tool_call, approve=lambda call: ask_approval(call, store))}\n")
         except Exception as e:  # e.g. network down, bad key, free-tier quota used up (429)
             print(f"atlas> [error] {type(e).__name__}: {e}\n")
 

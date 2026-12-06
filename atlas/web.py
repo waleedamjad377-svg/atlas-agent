@@ -11,6 +11,7 @@ The API is a thin layer over the same Agent the CLI uses. Two kinds of routes:
   Data routes (plain database reads/writes, no model involved):
     GET  /api/status, /api/tasks, /api/plan, /api/drafts, /api/preferences
     POST /api/tasks/{id}/complete
+    DELETE /api/drafts/{id}
     POST /api/preferences {text}, DELETE /api/preferences/{id}
       (you typed these yourself, so they don't need the approval gate)
 
@@ -243,6 +244,15 @@ def create_app(store: TaskStore, hub: MessageHub, make_agent=None) -> FastAPI:
     def drafts():
         with lock:
             return store.list_drafts()
+
+    @app.delete("/api/drafts/{draft_id}")
+    def delete_draft(draft_id: int):
+        # You clicked ✕ (and confirmed) yourself, so no approval card: like ticking off a task.
+        with lock:
+            try:
+                return store.delete_draft(draft_id)
+            except ValueError as e:
+                raise HTTPException(404, str(e))
 
     @app.get("/api/preferences")
     def preferences():

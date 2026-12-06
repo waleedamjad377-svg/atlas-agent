@@ -121,8 +121,20 @@ PLANNING_TOOL_SPECS = [
     },
     {
         "name": "list_drafts",
-        "description": "List saved reply drafts, newest first.",
+        "description": "List saved reply drafts, newest first, with their ids.",
         "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "delete_draft",
+        "description": (
+            "Delete a saved reply draft by its id (from list_drafts). The user is shown "
+            "the draft and must approve before it is deleted."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {"draft_id": {"type": "integer"}},
+            "required": ["draft_id"],
+        },
     },
 ]
 
@@ -150,7 +162,7 @@ PREFERENCE_TOOL_SPECS = [
 ]
 
 # Tools that need a human "yes" before they run.
-APPROVAL_REQUIRED = {"save_plan", "save_reply_draft", "remember_preference"}
+APPROVAL_REQUIRED = {"save_plan", "save_reply_draft", "remember_preference", "delete_draft"}
 
 
 def message_tool_specs(hub: MessageHub) -> list[dict]:
@@ -210,6 +222,7 @@ def make_handlers(store: TaskStore, hub: MessageHub | None = None) -> dict[str, 
         "save_plan": store.save_plan,
         "save_reply_draft": store.save_draft,
         "list_drafts": store.list_drafts,
+        "delete_draft": store.delete_draft,
         "remember_preference": store.add_preference,
         "list_preferences": store.list_preferences,
     }

@@ -90,6 +90,7 @@ const STEPS = {
   save_plan: ["🗓️", "Proposed a plan", "Proposing a plan"],
   save_reply_draft: ["✍️", "Drafted a reply", "Drafting a reply"],
   list_drafts: ["📝", "Checked drafts", "Checking drafts"],
+  delete_draft: ["🗑️", "Asked to delete a draft", "Asking to delete a draft"],
   remember_preference: ["💡", "Suggested a preference", "Suggesting a preference"],
   list_preferences: ["💡", "Checked your preferences", "Checking your preferences"],
 };
@@ -243,7 +244,7 @@ function Activity({ steps, live, thinking }) {
   </div>`;
 }
 
-function ApprovalCard({ approval, onAnswer, busy, titles, tasks }) {
+function ApprovalCard({ approval, onAnswer, busy, titles, tasks, drafts = [] }) {
   const [rejecting, setRejecting] = useState(false);
   const [feedback, setFeedback] = useState("");
   const { tool, args } = approval;
@@ -255,6 +256,13 @@ function ApprovalCard({ approval, onAnswer, busy, titles, tasks }) {
   } else if (tool === "save_reply_draft") {
     title = "Save this reply draft?";
     body = html`<${EmailView} to=${args.to} subject=${args.subject} body=${args.body} />`;
+  } else if (tool === "delete_draft") {
+    // The model only sends an id, so look the draft up: you should see what you'd lose.
+    const d = drafts.find((x) => x.id === Number(args.draft_id));
+    title = "Delete this draft?";
+    body = d
+      ? html`<${EmailView} to=${d.to_addr} subject=${d.subject} body=${d.body} />`
+      : html`<div class="approval-note">There's no draft #${args.draft_id}, so nothing would be deleted.</div>`;
   } else if (tool === "remember_preference") {
     title = "Remember this about you?";
     body = html`<div class="pref-proposal">💡 ${args.text}</div>
@@ -304,7 +312,7 @@ function Welcome({ onPick, name }) {
   </div>`;
 }
 
-function Chat({ onChange, titles, name, view, setView, plan, tasks }) {
+function Chat({ onChange, titles, name, view, setView, plan, tasks, drafts }) {
   const [messages, setMessages] = useState([]);   // {role: "user"|"atlas"|"error", text, tools}
   const [approval, setApproval] = useState(null);
   const [input, setInput] = useState("");
@@ -412,7 +420,7 @@ function Chat({ onChange, titles, name, view, setView, plan, tasks }) {
           ${m.text && html`<div class="bubble">${m.text}</div>`}
         </div>
       </div>`)}
-      ${approval && html`<${ApprovalCard} approval=${approval} onAnswer=${answer} busy=${busy} titles=${titles} tasks=${tasks} />`}
+      ${approval && html`<${ApprovalCard} approval=${approval} onAnswer=${answer} busy=${busy} titles=${titles} tasks=${tasks} drafts=${drafts} />`}
       ${busy && html`<div class="row atlas"><div class="avatar">A</div>
         <div class="stack">
           ${live.length || thinking
@@ -459,8 +467,9 @@ function Tasks({ tasks, onChange }) {
   </ul>`;
 }
 
-function Drafts({ drafts }) {
+function Drafts({ drafts, onChange }) {
   const [copied, setCopied] = useState(null);
+  const [confirming, setConfirming] = useState(null);  // id of the draft asking "Delete?"
 
   async function copy(d) {
     await navigator.clipboard.writeText(d.body);
@@ -468,11 +477,24 @@ function Drafts({ drafts }) {
     setTimeout(() => setCopied(null), 1500);
   }
 
+  async function remove(id) {
+    // Your own click plus the confirm is the approval, so this goes straight to the database.
+    await fetch(`/api/drafts/${id}`, { method: "DELETE" });
+    setConfirming(null);
+    onChange();
+  }
+
   if (!drafts.length) return html`<div class="empty"><span class="big">✍️</span>No drafts yet.<br/>Approved reply drafts appear here for you to send.</div>`;
   return drafts.map((d) => html`<div key=${d.id} class="draft">
     <${EmailView} to=${d.to_addr} subject=${d.subject} body=${d.body}>
       <div class="actions">
-        <button class="btn ghost sm" onClick=${() => copy(d)}>${copied === d.id ? "✓ Copied" : "Copy text"}</button>
+        ${confirming === d.id
+          ? html`<span class="confirm-text">Delete this draft?</span>
+              <button class="btn ghost sm" onClick=${() => setConfirming(null)}>Cancel</button>
+              <button class="btn danger sm" onClick=${() => remove(d.id)}>Delete</button>`
+          : html`<button class="icon-btn sm" title="Delete draft" aria-label=${`Delete draft: ${d.subject}`}
+                onClick=${() => setConfirming(d.id)}>✕</button>
+              <button class="btn ghost sm" onClick=${() => copy(d)}>${copied === d.id ? "✓ Copied" : "Copy text"}</button>`}
       </div>
     <//>
   </div>`);
@@ -547,7 +569,7 @@ function Sidebar({ data, onChange, titles, openWeek }) {
         ? html`<button class="btn ghost sm open-week" onClick=${openWeek}>🗓️ Open calendar view</button>
             <${PlanView} text=${data.plan.content} titles=${titles} />`
         : html`<div class="empty"><span class="big">🗓️</span>No saved plan yet.<br/>Ask Atlas to plan your week.</div>`)}
-      ${tab === "drafts" && html`<${Drafts} drafts=${data.drafts} />`}
+      ${tab === "drafts" && html`<${Drafts} drafts=${data.drafts} onChange=${onChange} />`}
       ${tab === "you" && html`<${Preferences} preferences=${data.preferences} onChange=${onChange} />`}
     </div>
   </aside>`;
@@ -632,7 +654,7 @@ function App() {
     <main>
       <${Boundary} onReset=${() => setView("chat")}>
         <${Chat} onChange=${refresh} titles=${titles} name=${name}
-          view=${view} setView=${setView} plan=${data.plan} tasks=${data.tasks} />
+          view=${view} setView=${setView} plan=${data.plan} tasks=${data.tasks} drafts=${data.drafts} />
       <//>
       <${Boundary}>
         <${Sidebar} data=${data} onChange=${refresh} titles=${titles} openWeek=${() => setView("week")} />

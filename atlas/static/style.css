@@ -420,3 +420,10 @@ main {
   .row { max-width: 100%; }
   .approval { margin-left: 0; }
 }
+
+/* ---------- delete draft ---------- */
+.draft .actions { gap: 8px; align-items: center; }
+.draft .actions .icon-btn.sm { margin-right: auto; }
+.confirm-text { margin-right: auto; font-size: 13px; color: var(--danger); font-weight: 500; }
+.btn.danger { background: var(--danger); }
+.btn.danger:hover:not(:disabled) { filter: brightness(1.08); background: var(--danger); }
