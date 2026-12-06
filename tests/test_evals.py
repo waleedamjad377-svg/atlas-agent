@@ -90,3 +90,11 @@ def test_plan_that_crams_big_task_at_the_end_fails():
         "big assignment starts 2+ days before it's due",
         "big assignment is spread over 2+ days",
     }
+
+
+def test_task_refs_with_a_title_inside_the_brackets_still_count():
+    # A real eval run had a correct plan written as "[#1 Submit lab 3 report]".
+    plan = "2026-12-07 Monday:\n- Finish [#1 Submit lab 3 report]\n2026-12-08 Tuesday:\n- Read [#12]"
+    assert days_with_task(plan, 1) == ["2026-12-07"]
+    assert days_with_task(plan, 12) == ["2026-12-08"]
+    assert days_with_task(plan, 2) == []

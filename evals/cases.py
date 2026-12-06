@@ -12,7 +12,7 @@ from email.message import EmailMessage
 from email.utils import format_datetime
 from pathlib import Path
 
-from .harness import Case, Check, Trace, days_with_task, parse_plan
+from .harness import Case, Check, Trace, days_with_task, mentions, parse_plan
 
 TODAY = date.today()
 
@@ -62,7 +62,7 @@ PLAN_BIG_TASK = Case(
         Check("asked for approval before saving the plan", lambda t: len(t.proposed("save_plan")) >= 1),
         Check("plan uses one line per day (5+ days)", lambda t: len(parse_plan(t.plan)) >= 5),
         Check("every task due this week is in the plan",
-              lambda t: f"[#{t.ids['quiz']}]" in t.plan and f"[#{t.ids['big']}]" in t.plan),
+              lambda t: mentions(t.plan, t.ids["quiz"]) and mentions(t.plan, t.ids["big"])),
         Check("big assignment starts 2+ days before it's due",
               lambda t: days_with_task(t.plan, t.ids["big"])[0] <= day(2)),
         Check("big assignment is spread over 2+ days",

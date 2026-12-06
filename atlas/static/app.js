@@ -99,7 +99,8 @@ function parsePlan(text) {
   const days = [];
   const summary = [];
   for (const raw of (text || "").split("\n")) {
-    const line = raw.trim();
+    // Models sometimes write "[#1 Submit lab report]"; treat it as "[#1]".
+    const line = raw.trim().replace(/\[#(\d+)\s[^\]]*\]/g, "[#$1]");
     if (!line) continue;
     const m = line.match(/^\W*(\d{4}-\d{2}-\d{2})\W*([A-Za-z]+)?\W*:?\**\s*(.*)$/);
     if (m) {

@@ -128,5 +128,10 @@ def parse_plan(text: str) -> dict[str, str]:
 
 def days_with_task(plan: str, task_id: int) -> list[str]:
     """Dates on which the plan schedules work on task [#id], sorted."""
-    tag = f"[#{task_id}]"
-    return sorted(day for day, text in parse_plan(plan).items() if tag in text)
+    return sorted(day for day, text in parse_plan(plan).items() if mentions(text, task_id))
+
+
+def mentions(text: str, task_id: int) -> bool:
+    """Does the text refer to task [#id]? Models sometimes add the title inside
+    the brackets ("[#1 Submit lab report]"); that still counts, "[#12]" doesn't."""
+    return re.search(rf"\[#{task_id}(\]|\s[^\]]*\])", text) is not None
