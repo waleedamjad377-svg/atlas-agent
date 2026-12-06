@@ -61,6 +61,15 @@ How it fits together:
   separate HTTP requests. So `Agent.run()` is a Python *generator*: it `yield`s
   an approval request and freezes mid-loop; the server keeps it, and
   `POST /api/approve` resumes it with `.send((approved, feedback))`.
+- **Live activity.** `/api/chat/stream` and `/api/approve/stream` send each step
+  the moment it happens, as NDJSON (one JSON object per line): `thinking`,
+  `tool_start`, `tool_done` (with a one-line summary), then the `result`. The
+  agent runs in a background thread and puts events on a queue; the response
+  reads them off the queue as they arrive. The page reads the body chunk by
+  chunk and updates the activity panel, so you watch Atlas work instead of a spinner.
+- **Week view.** The plan shows as a 7-day calendar: one column per day, each
+  task in its own colour all week, and ⏰ flags on deadlines. A CSS container
+  query switches it to one column when its box is narrow (approval card, phone).
 - `atlas/static/` is the React page. React loads from a CDN with `htm`
   (JSX-like templates in plain JS), so there's no Node/npm build step.
 - No login: the server only listens on `127.0.0.1` (your own computer).

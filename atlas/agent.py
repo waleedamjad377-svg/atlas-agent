@@ -45,7 +45,9 @@ Weekly planning:
 - Format the plan as one line per day, "YYYY-MM-DD Weekday:", followed by "- " items.
   Refer to each task as [#id] (its id from the overview), e.g. "- Draft intro for [#3]".
   End with a one-line summary.
-- Then call save_plan. The user sees it and approves or rejects it.
+- Then call save_plan. The user sees it and approves or rejects it. If the result
+  says it was saved, the user has already seen and approved it: confirm it's saved
+  in a sentence or two, and don't ask them to review it.
 
 Preferences (your long-term memory of how the user likes to work):
 - Saved preferences are rules for every plan. Follow them exactly; if a deadline
@@ -108,7 +110,7 @@ class Agent:
             tool_specs(hub),
         )
 
-    def run(self, user_input: str, on_tool_call=None):
+    def run(self, user_input: str, on_tool_call=None, on_event=None):
         """The agent loop as a *generator* that can pause for a human.
 
         When a tool needs approval, it `yield`s an ApprovalRequest and freezes,
@@ -119,10 +121,18 @@ class Agent:
         Why a generator? In the terminal we can just block on input(). On the web,
         "waiting for a human" spans two separate HTTP requests, so the loop must
         be able to stop and continue later without losing its place.
+
+        on_event(kind, data) lets a UI follow along live. kinds: "thinking" (waiting
+        for the model), "tool_start" {name, args}, "tool_done" {name, output, is_error}.
         """
+        def emit(kind, **data):
+            if on_event:
+                on_event(kind, data)
+
         self.provider.add_user_message(user_input)
 
         for _ in range(config.MAX_TURNS):
+            emit("thinking")
             reply = self.provider.generate()
             if not reply.tool_calls:
                 return reply.text or "(no reply)"
@@ -134,6 +144,7 @@ class Agent:
                 call.args = clean_args(call.args)
                 if on_tool_call:
                     on_tool_call(call.name, call.args)
+                emit("tool_start", name=call.name, args=call.args)
 
                 if call.name in APPROVAL_REQUIRED:
                     # 3a. The approval gate. The model only *proposed* this; a human decides.
@@ -146,6 +157,7 @@ class Agent:
                         output, is_error = run_tool(self.handlers, call.name, call.args)
                 else:
                     output, is_error = run_tool(self.handlers, call.name, call.args)
+                emit("tool_done", name=call.name, output=output, is_error=is_error)
                 results.append(ToolResult(call=call, output=output, is_error=is_error))
             self.provider.add_tool_results(results)
 

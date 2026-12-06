@@ -19,6 +19,40 @@ async function api(path, body) {
   return data;
 }
 
+// Read a streamed (NDJSON) response: one JSON event per line, handled as it arrives.
+// Network data comes in chunks that can end mid-line, so we keep the unfinished
+// tail in `buffer` until the rest of that line shows up.
+async function streamApi(path, body, onEvent) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail || `HTTP ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "", result = null;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop();  // possibly incomplete
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const event = JSON.parse(line);
+      if (event.type === "error") throw new Error(event.detail);
+      if (event.type === "result") result = event;
+      else onEvent(event);
+    }
+  }
+  if (!result) throw new Error("The connection closed before Atlas finished.");
+  return result;
+}
+
 // --- small helpers -------------------------------------------------------------
 
 function isoDate(d) {
@@ -45,18 +79,19 @@ function dueLabel(iso) {
 }
 
 // What each tool call means, in plain words, for the little "step" chips.
+// tool name -> [icon, label when finished, label while running]
 const STEPS = {
-  get_week_overview: ["📅", "Checked your week"],
-  search_messages: ["🔎", "Searched messages"],
-  read_message: ["✉️", "Read a message"],
-  add_task: ["➕", "Added a task"],
-  list_tasks: ["📋", "Looked at tasks"],
-  complete_task: ["✅", "Completed a task"],
-  save_plan: ["🗓️", "Proposed a plan"],
-  save_reply_draft: ["✍️", "Drafted a reply"],
-  list_drafts: ["📝", "Checked drafts"],
-  remember_preference: ["💡", "Suggested a preference"],
-  list_preferences: ["💡", "Checked your preferences"],
+  get_week_overview: ["📅", "Checked your week", "Checking your week"],
+  search_messages: ["🔎", "Searched messages", "Searching messages"],
+  read_message: ["✉️", "Read a message", "Reading a message"],
+  add_task: ["➕", "Added a task", "Adding a task"],
+  list_tasks: ["📋", "Looked at tasks", "Looking at tasks"],
+  complete_task: ["✅", "Completed a task", "Completing a task"],
+  save_plan: ["🗓️", "Proposed a plan", "Proposing a plan"],
+  save_reply_draft: ["✍️", "Drafted a reply", "Drafting a reply"],
+  list_drafts: ["📝", "Checked drafts", "Checking drafts"],
+  remember_preference: ["💡", "Suggested a preference", "Suggesting a preference"],
+  list_preferences: ["💡", "Checked your preferences", "Checking your preferences"],
 };
 
 // Turn the plan text ("2026-12-07 Monday:\n- Start [#3]") into day objects.
@@ -82,7 +117,7 @@ function parsePlan(text) {
 
 // --- components ----------------------------------------------------------------
 
-function TaskRefs({ text, titles }) {
+function TaskRefs({ text, titles, short = false }) {
   // "Draft intro for [#3]" -> "Draft intro for" + a pill showing task 3's title.
   // If the sentence already names the task, the pill just shows "#3" so the title isn't repeated.
   const plain = text.toLowerCase();
@@ -90,9 +125,52 @@ function TaskRefs({ text, titles }) {
     const m = part.match(/^\[#(\d+)\]$/);
     if (!m) return part;
     const title = titles[m[1]];
-    const named = title && plain.includes(title.toLowerCase());
+    const named = title && (short || plain.includes(title.toLowerCase()));
     return html`<span key=${i} class=${named ? "ref short" : "ref"} title=${title || ""}>${named || !title ? `#${m[1]}` : title}</span>`;
   });
+}
+
+// A calendar for the plan: one column per day, work spread across the days.
+// Each task keeps the same colour all week, and deadlines show as ⏰ flags.
+function WeekGrid({ text, titles, tasks = [] }) {
+  const { days, summary } = parsePlan(text);
+  if (!days.length) return html`<pre>${text}</pre>`;
+  const first = days[0].date;
+  const colour = (item) => {
+    const m = item.match(/\[#(\d+)\]/);
+    return m ? `wcard c${Number(m[1]) % 6}` : "wcard plain";
+  };
+  return html`<div class="week">
+    <div class="week-grid">
+      ${days.map((day, i) => {
+        const [y, mo, d] = day.date.split("-").map(Number);
+        const date = new Date(y, mo - 1, d);
+        // Deadlines that day; anything already overdue is flagged on the first day.
+        const due = tasks.filter((t) => t.due_date === day.date || (i === 0 && t.due_date && t.due_date < first));
+        const restful = day.items.every((it) => /rest|free|recharge|relax|no tasks|off\b/i.test(it) && !/\[#/.test(it));
+        return html`<div key=${day.date} class=${`wcol${day.date === TODAY ? " today" : ""}${restful ? " rest" : ""}`}>
+          <div class="wcol-head">
+            <span class="wd">${date.toLocaleDateString(undefined, { weekday: "short" })}</span>
+            <span class="num">${d}</span>
+          </div>
+          <div class="wcol-body">
+            ${due.map((t) => html`<div key=${t.id} class=${t.due_date < TODAY ? "due-flag late" : "due-flag"}>
+              ⏰ ${t.due_date < day.date ? "Overdue" : "Due"}: ${t.title}</div>`)}
+            ${restful
+              ? html`<div class="wfree">🌿 ${day.items[0] || "Free"}</div>`
+              : day.items.map((item, j) => {
+                  const ref = item.match(/\[#(\d+)\]/);
+                  const title = ref && titles[ref[1]];
+                  return html`<div key=${j} class=${colour(item)}>
+                    ${title && html`<div class="wtitle">${title}</div>`}
+                    <${TaskRefs} text=${item} titles=${titles} short=${true} /></div>`;
+                })}
+          </div>
+        </div>`;
+      })}
+    </div>
+    ${summary && html`<div class="plan-summary">${summary}</div>`}
+  </div>`;
 }
 
 function PlanView({ text, titles }) {
@@ -123,17 +201,48 @@ function EmailView({ to, subject, body, children }) {
   </div>`;
 }
 
-function Steps({ tools }) {
-  if (!tools?.length) return null;
-  return html`<div class="steps">
-    ${tools.map((t, i) => {
-      const [icon, label] = STEPS[t.name] || ["⚙️", t.name];
-      return html`<span key=${i} class="step" title=${`${t.name}(${JSON.stringify(t.args)})`}>${icon} ${label}</span>`;
-    })}
+function stepLabel(step) {
+  const [icon, done, running] = STEPS[step.name] || ["⚙️", step.name, step.name];
+  return [icon, step.status === "running" ? running : done];
+}
+
+function StepRow({ step }) {
+  const [icon, label] = stepLabel(step);
+  const mark = { running: html`<span class="spinner"></span>`, done: "✓", error: "!", waiting: "⏸" }[step.status];
+  return html`<li class=${`act ${step.status}`} title=${`${step.name}(${JSON.stringify(step.args || {})})`}>
+    <span class="act-mark">${mark}</span>
+    <span class="act-label">${icon} ${label}${step.status === "running" ? "…" : ""}</span>
+    ${step.status === "waiting" && html`<span class="act-sum">waiting for you</span>`}
+    ${step.summary && html`<span class="act-sum">${step.summary}</span>`}
+    ${step.ms != null && html`<span class="act-ms">${(step.ms / 1000).toFixed(1)}s</span>`}
+  </li>`;
+}
+
+// The activity panel: what Atlas is doing right now, and what it has finished.
+// Live while Atlas works; afterwards it folds into one line you can open again.
+function Activity({ steps, live, thinking }) {
+  const [open, setOpen] = useState(false);
+  if (!live && !steps?.length) return null;
+  if (!live && !open) {
+    return html`<button class="act-fold" onClick=${() => setOpen(true)}>
+      ${steps.map((s, i) => html`<span key=${i}>${stepLabel(s)[0]}</span>`)}
+      <span>${steps.length} step${steps.length > 1 ? "s" : ""}</span><span class="chev">›</span>
+    </button>`;
+  }
+  return html`<div class=${live ? "activity live" : "activity"}>
+    <div class="act-head">
+      ${live ? html`<span class="pulse"></span> Atlas is working` : "What Atlas did"}
+      ${!live && html`<button class="act-close" onClick=${() => setOpen(false)}>Hide</button>`}
+    </div>
+    <ul>
+      ${steps.map((s, i) => html`<${StepRow} key=${i} step=${s} />`)}
+      ${thinking && html`<li class="act running"><span class="act-mark"><span class="spinner"></span></span>
+        <span class="act-label">🧠 Thinking…</span></li>`}
+    </ul>
   </div>`;
 }
 
-function ApprovalCard({ approval, onAnswer, busy, titles }) {
+function ApprovalCard({ approval, onAnswer, busy, titles, tasks }) {
   const [rejecting, setRejecting] = useState(false);
   const [feedback, setFeedback] = useState("");
   const { tool, args } = approval;
@@ -141,7 +250,7 @@ function ApprovalCard({ approval, onAnswer, busy, titles }) {
   let title, body;
   if (tool === "save_plan") {
     title = "Save this plan for your week?";
-    body = html`<${PlanView} text=${args.plan} titles=${titles} />`;
+    body = html`<${WeekGrid} text=${args.plan} titles=${titles} tasks=${tasks} />`;
   } else if (tool === "save_reply_draft") {
     title = "Save this reply draft?";
     body = html`<${EmailView} to=${args.to} subject=${args.subject} body=${args.body} />`;
@@ -194,11 +303,13 @@ function Welcome({ onPick, name }) {
   </div>`;
 }
 
-function Chat({ onChange, titles, name }) {
+function Chat({ onChange, titles, name, view, setView, plan, tasks }) {
   const [messages, setMessages] = useState([]);   // {role: "user"|"atlas"|"error", text, tools}
   const [approval, setApproval] = useState(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState([]);          // steps of the request in progress
+  const [thinking, setThinking] = useState(false);
   const bottom = useRef(null);
 
   useEffect(() => {
@@ -211,24 +322,45 @@ function Chat({ onChange, titles, name }) {
     // A block body matters here: scrollIntoView() returns a Promise in new
     // browsers, and React would try to call a returned value as cleanup.
     bottom.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, approval, busy]);
+  }, [messages, approval, busy, live]);
 
-  // Both /api/chat and /api/approve answer the same way: done, or needs_approval.
-  async function handle(request) {
+  // Both streams end the same way: done, or needs_approval. Until then, each
+  // event updates the live activity list (steps) as it happens.
+  async function handle(path, body) {
     setBusy(true);
+    const steps = [];
+    const show = () => setLive([...steps]);
+    function onEvent(e) {
+      if (e.type === "thinking") { setThinking(true); return; }
+      setThinking(false);
+      if (e.type === "tool_start") {
+        steps.push({ name: e.name, args: e.args, status: "running", t0: performance.now() });
+      } else if (e.type === "tool_done") {
+        const step = steps.findLast((s) => s.name === e.name && s.status === "running")
+          || (steps.push({ name: e.name }), steps[steps.length - 1]);  // e.g. resumed after approval
+        Object.assign(step, { status: e.ok ? "done" : "error", summary: e.summary,
+                              ms: step.t0 ? performance.now() - step.t0 : null });
+      }
+      show();
+    }
     try {
-      const res = await request;
+      const res = await streamApi(path, body, onEvent);
       if (res.status === "done") {
-        setMessages((m) => [...m, { role: "atlas", text: res.reply, tools: res.tools }]);
+        setMessages((m) => [...m, { role: "atlas", text: res.reply, steps }]);
         setApproval(null);
       } else {
-        if (res.tools.length) setMessages((m) => [...m, { role: "atlas", text: "", tools: res.tools }]);
+        const waiting = steps.findLast((s) => s.name === res.approval.tool);
+        if (waiting) Object.assign(waiting, { status: "waiting", ms: null });
+        if (steps.length) setMessages((m) => [...m, { role: "atlas", text: "", steps }]);
         setApproval(res.approval);
       }
     } catch (e) {
+      if (steps.length) setMessages((m) => [...m, { role: "atlas", text: "", steps }]);
       setMessages((m) => [...m, { role: "error", text: e.message }]);
       setApproval(null);
     } finally {
+      setLive([]);
+      setThinking(false);
       setBusy(false);
       onChange();  // tasks, plan or drafts may have changed
     }
@@ -239,13 +371,13 @@ function Chat({ onChange, titles, name }) {
     if (!text || busy || approval) return;
     setMessages((m) => [...m, { role: "user", text }]);
     setInput("");
-    handle(api("/api/chat", { message: text }));
+    handle("/api/chat/stream", { message: text });
   }
 
   function answer(approved, feedback) {
     setMessages((m) => [...m, { role: "user", text: approved ? "✓ Approved" : `✗ Rejected${feedback ? `: ${feedback}` : ""}` }]);
     setApproval(null);
-    handle(api("/api/approve", { approved, feedback }));
+    handle("/api/approve/stream", { approved, feedback });
   }
 
   async function newChat() {
@@ -256,21 +388,36 @@ function Chat({ onChange, titles, name }) {
 
   return html`<section class="card chat">
     <div class="card-head">
-      <h2>Chat</h2>
-      <button class="btn ghost sm" onClick=${newChat} disabled=${busy || !messages.length}>New chat</button>
+      <div class="seg" role="tablist">
+        <button class=${view === "chat" ? "on" : ""} onClick=${() => setView("chat")}>💬 Chat</button>
+        <button class=${view === "week" ? "on" : ""} onClick=${() => setView("week")}>🗓️ Week</button>
+      </div>
+      ${view === "chat"
+        ? html`<button class="btn ghost sm" onClick=${newChat} disabled=${busy || !messages.length}>New chat</button>`
+        : plan && html`<span class="muted-sm">Saved ${new Date(plan.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>`}
     </div>
+    ${view === "week" ? html`<div class="week-view">
+      ${plan
+        ? html`<${WeekGrid} text=${plan.content} titles=${titles} tasks=${tasks} />`
+        : html`<div class="empty"><span class="big">🗓️</span>No saved plan yet.<br/>
+            <button class="btn sm" style="margin-top:12px" onClick=${() => { setView("chat"); sendText("Plan my week"); }}>Plan my week</button></div>`}
+    </div>` : html`
     <div class="messages">
       ${messages.length === 0 && !busy && html`<${Welcome} onPick=${sendText} name=${name} />`}
       ${messages.map((m, i) => html`<div key=${i} class=${`row ${m.role}`}>
         <div class="avatar">${m.role === "user" ? (name || "You")[0].toUpperCase() : "A"}</div>
         <div class="stack">
-          <${Steps} tools=${m.tools} />
+          <${Activity} steps=${m.steps} />
           ${m.text && html`<div class="bubble">${m.text}</div>`}
         </div>
       </div>`)}
-      ${approval && html`<${ApprovalCard} approval=${approval} onAnswer=${answer} busy=${busy} titles=${titles} />`}
+      ${approval && html`<${ApprovalCard} approval=${approval} onAnswer=${answer} busy=${busy} titles=${titles} tasks=${tasks} />`}
       ${busy && html`<div class="row atlas"><div class="avatar">A</div>
-        <div class="bubble typing"><span></span><span></span><span></span></div></div>`}
+        <div class="stack">
+          ${live.length || thinking
+            ? html`<${Activity} steps=${live} live=${true} thinking=${thinking} />`
+            : html`<div class="bubble typing"><span></span><span></span><span></span></div>`}
+        </div></div>`}
       <div ref=${bottom}></div>
     </div>
     <form class="composer" onSubmit=${(e) => { e.preventDefault(); sendText(input); }}>
@@ -278,7 +425,7 @@ function Chat({ onChange, titles, name }) {
         placeholder=${approval ? "Approve or reject the card above first" : "Ask Atlas anything about your week…"}
         disabled=${busy || !!approval} />
       <button class="btn" disabled=${busy || !!approval || !input.trim()}>Send</button>
-    </form>
+    </form>`}
   </section>`;
 }
 
@@ -375,7 +522,7 @@ function Preferences({ preferences, onChange }) {
   </div>`;
 }
 
-function Sidebar({ data, onChange, titles }) {
+function Sidebar({ data, onChange, titles, openWeek }) {
   const [tab, setTab] = useState("tasks");
   const overdue = data.tasks.filter((t) => t.due_date && daysFromToday(t.due_date) < 0).length;
   const thisWeek = data.tasks.filter((t) => t.due_date && daysFromToday(t.due_date) >= 0 && daysFromToday(t.due_date) < 7).length;
@@ -396,7 +543,8 @@ function Sidebar({ data, onChange, titles }) {
     <div class="tab-body">
       ${tab === "tasks" && html`<${Tasks} tasks=${data.tasks} onChange=${onChange} />`}
       ${tab === "plan" && (data.plan
-        ? html`<${PlanView} text=${data.plan.content} titles=${titles} />`
+        ? html`<button class="btn ghost sm open-week" onClick=${openWeek}>🗓️ Open calendar view</button>
+            <${PlanView} text=${data.plan.content} titles=${titles} />`
         : html`<div class="empty"><span class="big">🗓️</span>No saved plan yet.<br/>Ask Atlas to plan your week.</div>`)}
       ${tab === "drafts" && html`<${Drafts} drafts=${data.drafts} />`}
       ${tab === "you" && html`<${Preferences} preferences=${data.preferences} onChange=${onChange} />`}
@@ -421,6 +569,7 @@ function App() {
   const [status, setStatus] = useState(null);
   const [data, setData] = useState({ tasks: [], plan: null, drafts: [], preferences: [] });
   const [allTasks, setAllTasks] = useState([]);
+  const [view, setView] = useState("chat");  // main panel: "chat" or "week"
 
   async function refresh() {
     const [tasks, all, plan, drafts, preferences] = await Promise.all([
@@ -455,8 +604,9 @@ function App() {
       </div>
     </header>
     <main>
-      <${Chat} onChange=${refresh} titles=${titles} name=${name} />
-      <${Sidebar} data=${data} onChange=${refresh} titles=${titles} />
+      <${Chat} onChange=${refresh} titles=${titles} name=${name}
+        view=${view} setView=${setView} plan=${data.plan} tasks=${data.tasks} />
+      <${Sidebar} data=${data} onChange=${refresh} titles=${titles} openWeek=${() => setView("week")} />
     </main>
   </div>`;
 }

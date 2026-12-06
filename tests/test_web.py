@@ -97,3 +97,36 @@ def test_index_page_is_served():
     client, _, _ = make_client([])
     assert "Atlas" in client.get("/").text
     assert client.get("/static/app.js").status_code == 200
+
+
+# --- streaming --------------------------------------------------------------------
+
+def read_stream(response):
+    import json
+    return [json.loads(line) for line in response.text.splitlines() if line.strip()]
+
+
+def test_stream_sends_each_step_then_pauses_and_resumes():
+    client, store, _ = make_client([
+        Reply(tool_calls=[ToolCall("1", "get_week_overview", {})]),
+        Reply(tool_calls=[ToolCall("2", "save_plan", PLAN)]),
+        Reply(text="Saved your plan."),
+    ])
+    events = read_stream(client.post("/api/chat/stream", json={"message": "plan my week"}))
+    assert [e["type"] for e in events] == [
+        "thinking", "tool_start", "tool_done", "thinking", "tool_start", "result"]
+    assert events[2] == {"type": "tool_done", "name": "get_week_overview", "ok": True,
+                         "summary": "0 due this week, 0 overdue"}
+    assert events[-1]["status"] == "needs_approval"
+    assert store.latest_plan() is None
+
+    events = read_stream(client.post("/api/approve/stream", json={"approved": True}))
+    assert [e["type"] for e in events] == ["tool_done", "thinking", "result"]
+    assert events[0]["summary"] == "Saved"
+    assert events[-1] == {"type": "result", "status": "done", "reply": "Saved your plan.", "tools": []}
+
+
+def test_stream_reports_errors_as_an_event():
+    client, _, _ = make_client([])
+    events = read_stream(client.post("/api/approve/stream", json={"approved": True}))
+    assert events == [{"type": "error", "status": 409, "detail": "Nothing is waiting for approval."}]
