@@ -22,6 +22,12 @@ def failed(results):
     return [d for d, passed in results if not passed]
 
 
+def test_parse_plan_reads_items_on_the_date_line():
+    plan = "2026-12-07 Monday: - Lab report [#1]\n2026-12-08 Tuesday: - Essay [#2]"
+    assert days_with_task(plan, 1) == ["2026-12-07"]
+    assert days_with_task(plan, 2) == ["2026-12-08"]
+
+
 def test_parse_plan_and_task_days():
     plan = "**2026-12-07 Monday:**\n- Start [#2]\n2026-12-08 Tuesday:\n- Quiz [#1]\n- More [#2]\nSummary."
     assert list(parse_plan(plan)) == ["2026-12-07", "2026-12-08"]

@@ -119,7 +119,8 @@ def parse_plan(text: str) -> dict[str, str]:
         match = DAY_LINE.match(line)
         if match:
             current = match.group(1)
-            days.setdefault(current, "")
+            # Items can share the date's line ("2026-12-07 Monday: - Start [#2]").
+            days[current] = days.get(current, "") + line[match.end():] + "\n"
         elif current:
             days[current] += line + "\n"
     return days

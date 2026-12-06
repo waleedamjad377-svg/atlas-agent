@@ -138,9 +138,9 @@ def message_tool_specs(hub: MessageHub) -> list[dict]:
             "name": "search_messages",
             "description": (
                 "Search the user's recent messages (email and chat), newest first. "
-                f"Connected sources: {', '.join(names)}. Returns previews and ids; "
-                "use read_message to see a full message. Leave query empty to list "
-                "recent messages."
+                f"Connected sources: {', '.join(names)}. Returns short previews and ids. "
+                "Previews are cut off: call read_message before acting on a message. "
+                "Leave query empty to list recent messages."
             ),
             "parameters": {
                 "type": "object",
