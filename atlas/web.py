@@ -19,6 +19,7 @@ Security: there is no login, so the server only listens on 127.0.0.1 (your own
 computer). Don't change that to 0.0.0.0 without adding authentication.
 """
 
+import os
 import threading
 from pathlib import Path
 
@@ -158,8 +159,9 @@ def main() -> None:
     hub = connect_sources()  # Outlook may print a sign-in code here the first time
     store = TaskStore(config.DB_PATH)
     app = create_app(store, hub)
-    print(f"Atlas web app: http://127.0.0.1:8000  (sources: {', '.join(hub.sources) or 'none'})")
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.getenv("ATLAS_PORT", "8000"))
+    print(f"Atlas web app: http://127.0.0.1:{port}  (sources: {', '.join(hub.sources) or 'none'})")
+    uvicorn.run(app, host="127.0.0.1", port=port)
 
 
 if __name__ == "__main__":
