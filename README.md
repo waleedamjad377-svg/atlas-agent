@@ -138,6 +138,10 @@ freezes mid-loop, the server keeps it, and `POST /api/approve` resumes it with
 one-line summary, then the result. The agent runs in a background thread and
 puts events on a queue; the HTTP response takes them off as they arrive.
 
+<!-- SCREENSHOT: uncomment once docs/screenshots/week-dark.png exists
+![The saved plan as a 7-day calendar in dark mode, with deadline flags](docs/screenshots/week-dark.png)
+-->
+
 ## Tools and integrations
 
 The model sees eleven tools. Three of them change something you care about, so
@@ -166,6 +170,10 @@ they need your approval:
 | Claude (optional) | `anthropic` | Paid API, default model `claude-opus-5-5` |
 
 ## How approval-based execution protects you
+
+<!-- SCREENSHOT: uncomment once docs/screenshots/approval.png exists
+![A plan waiting for approval, shown as a week calendar with Approve and Reject](docs/screenshots/approval.png)
+-->
 
 An agent that can act can also act wrongly: a misread date, a draft that
 promises the wrong thing, or an email that tries to give it orders. Atlas
