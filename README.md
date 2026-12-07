@@ -10,9 +10,7 @@ anything at all.
 Python · plain agent loop (no framework) · Gemini free tier or Claude ·
 FastAPI + React (no build step) · SQLite · 67 tests · 8 behavioural evals (98% of checks pass)
 
-<!-- SCREENSHOT: uncomment once docs/screenshots/overview.png exists
 ![Atlas web app: chat with live agent activity, tasks and stats](docs/screenshots/overview.png)
--->
 
 ## The problem
 
@@ -42,9 +40,7 @@ changes something you care about waits for your **yes**.
   with feedback ("keep the weekend free"), which the agent uses to revise.
 - **Shows its work live**: each tool step streams to the page as it happens.
 
-<!-- DEMO GIF: uncomment once docs/demo.gif exists
 ![Demo: plan my week, reject with feedback, approve the revised plan](docs/demo.gif)
--->
 
 ## Architecture
 
@@ -138,9 +134,7 @@ freezes mid-loop, the server keeps it, and `POST /api/approve` resumes it with
 one-line summary, then the result. The agent runs in a background thread and
 puts events on a queue; the HTTP response takes them off as they arrive.
 
-<!-- SCREENSHOT: uncomment once docs/screenshots/week-dark.png exists
 ![The saved plan as a 7-day calendar in dark mode, with deadline flags](docs/screenshots/week-dark.png)
--->
 
 ## Tools and integrations
 
@@ -173,9 +167,7 @@ they need your approval:
 
 ## How approval-based execution protects you
 
-<!-- SCREENSHOT: uncomment once docs/screenshots/approval.png exists
 ![A plan waiting for approval, shown as a week calendar with Approve and Reject](docs/screenshots/approval.png)
--->
 
 An agent that can act can also act wrongly: a misread date, a draft that
 promises the wrong thing, or an email that tries to give it orders. Atlas
