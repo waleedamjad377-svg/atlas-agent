@@ -102,6 +102,14 @@ PLANNING_TOOL_SPECS = [
         },
     },
     {
+        "name": "delete_plan",
+        "description": (
+            "Delete the current saved weekly plan (and earlier saved versions of that "
+            "week). The user is shown the plan and must approve before it is deleted."
+        ),
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
         "name": "save_reply_draft",
         "description": (
             "Save a draft reply to a message. The user is shown the draft and must "
@@ -162,7 +170,7 @@ PREFERENCE_TOOL_SPECS = [
 ]
 
 # Tools that need a human "yes" before they run.
-APPROVAL_REQUIRED = {"save_plan", "save_reply_draft", "remember_preference", "delete_draft"}
+APPROVAL_REQUIRED = {"save_plan", "delete_plan", "save_reply_draft", "delete_draft", "remember_preference"}
 
 
 def message_tool_specs(hub: MessageHub) -> list[dict]:
@@ -220,6 +228,7 @@ def make_handlers(store: TaskStore, hub: MessageHub | None = None) -> dict[str, 
             "preferences": [p["text"] for p in store.list_preferences()],
         },
         "save_plan": store.save_plan,
+        "delete_plan": store.delete_plan,
         "save_reply_draft": store.save_draft,
         "list_drafts": store.list_drafts,
         "delete_draft": store.delete_draft,

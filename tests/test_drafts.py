@@ -74,3 +74,53 @@ def test_cli_shows_the_draft_before_deleting(store, monkeypatch, capsys):
     assert ask_approval(DELETE, store) == (True, "")
     out = capsys.readouterr().out
     assert "DELETE draft #1" in out and "Wednesday works." in out
+
+
+# --- deleting plans ------------------------------------------------------------
+
+DELETE_PLAN = ToolCall("p", "delete_plan", {})
+
+
+def plan_store():
+    s = TaskStore(":memory:")
+    s.save_plan("2026-11-30", "2026-11-30 Monday:\n- Old week")
+    s.save_plan("2026-12-07", "2026-12-07 Monday:\n- First version")
+    s.save_plan("2026-12-07", "2026-12-07 Monday:\n- Revised version")
+    return s
+
+
+def test_delete_plan_removes_every_version_of_the_current_week():
+    s = plan_store()
+    assert s.delete_plan() == {"week_start": "2026-12-07", "deleted": True, "versions_deleted": 2}
+    # The first version of this week must not reappear; other weeks are untouched.
+    assert s.latest_plan()["week_start"] == "2026-11-30"
+    s.delete_plan()
+    with pytest.raises(ValueError):
+        s.delete_plan()
+
+
+def test_deleting_a_plan_needs_approval():
+    assert "delete_plan" in APPROVAL_REQUIRED
+    s = plan_store()
+    model = Scripted([Reply(tool_calls=[DELETE_PLAN]), Reply(text="Kept it.")])
+    Agent(s, provider=model).ask("delete my plan", approve=lambda call: (False, ""))
+    assert s.latest_plan()["content"].endswith("Revised version")
+
+    model = Scripted([Reply(tool_calls=[DELETE_PLAN]), Reply(text="Deleted.")])
+    Agent(s, provider=model).ask("delete my plan", approve=lambda call: (True, ""))
+    assert s.latest_plan()["week_start"] == "2026-11-30"
+
+
+def test_web_delete_plan_route():
+    s = plan_store()
+    client = TestClient(create_app(s, MessageHub(), make_agent=lambda: Agent(s, provider=Scripted([]))))
+    assert client.delete("/api/plan").json()["versions_deleted"] == 2
+    assert client.delete("/api/plan").status_code == 200   # the old week
+    assert client.delete("/api/plan").status_code == 404   # nothing left
+    assert client.get("/api/plan").json() is None
+
+
+def test_cli_shows_the_plan_before_deleting(monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "n")
+    assert ask_approval(DELETE_PLAN, plan_store()) == (False, "n")
+    assert "Revised version" in capsys.readouterr().out

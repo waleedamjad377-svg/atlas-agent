@@ -263,7 +263,9 @@ main {
 .seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .muted-sm { color: var(--muted); font-size: 12.5px; }
 .week-view { flex: 1; overflow: auto; padding: 16px; }
-.open-week { width: 100%; margin-bottom: 10px; }
+.plan-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.head-actions, .confirm-row { display: inline-flex; align-items: center; gap: 8px; }
+.confirm-row .confirm-text { margin-right: 0; }
 .empty-action { margin-top: 12px; }
 
 /* Shown by the error boundary when one panel crashes, instead of a blank page. */

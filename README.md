@@ -8,7 +8,7 @@ plan, a draft or a memory about you without your approval, and it can't send
 anything at all.
 
 Python · plain agent loop (no framework) · Gemini free tier or Claude ·
-FastAPI + React (no build step) · SQLite · 63 tests · 8 behavioural evals (98% of checks pass)
+FastAPI + React (no build step) · SQLite · 67 tests · 8 behavioural evals (98% of checks pass)
 
 <!-- SCREENSHOT: uncomment once docs/screenshots/overview.png exists
 ![Atlas web app: chat with live agent activity, tasks and stats](docs/screenshots/overview.png)
@@ -144,7 +144,7 @@ puts events on a queue; the HTTP response takes them off as they arrive.
 
 ## Tools and integrations
 
-The model sees twelve tools. Four of them change something you care about, so
+The model sees thirteen tools. Five of them change something you care about, so
 they need your approval:
 
 | Tool | What it does | Needs approval |
@@ -152,6 +152,7 @@ they need your approval:
 | `add_task`, `list_tasks`, `complete_task` | Manage the task list | no |
 | `get_week_overview` | The next 7 days: tasks by due day, overdue, undated, and your preferences | no |
 | `save_plan` | Save a day-by-day plan (`YYYY-MM-DD Weekday:` lines, tasks as `[#id]`) | **yes** |
+| `delete_plan` | Delete the current plan (the approval card shows it first) | **yes** |
 | `save_reply_draft` | Save a reply draft. Atlas never sends it | **yes** |
 | `list_drafts` | List saved drafts | no |
 | `delete_draft` | Delete a saved draft (the approval card shows the draft first) | **yes** |
@@ -183,8 +184,9 @@ limits what can go wrong in layers:
 1. **It can't send anything.** There is no send tool. Message access is
    read-only (Graph `Mail.Read`, Slack read scopes). The worst a bad reply can
    do is sit in your drafts.
-2. **Saves and deletes wait for you.** `save_plan`, `save_reply_draft`,
-   `remember_preference` and `delete_draft` are listed in `APPROVAL_REQUIRED`. When the model calls
+2. **Saves and deletes wait for you.** `save_plan`, `delete_plan`,
+   `save_reply_draft`, `delete_draft` and `remember_preference` are listed in
+   `APPROVAL_REQUIRED`. When the model calls
    one, the loop stops and shows you exactly what would be saved: the plan as a
    calendar, or the draft as an email.
 3. **Safe by default.** If no approver is connected, these tools are declined
@@ -214,7 +216,7 @@ with approval) or type one yourself in the **You** tab.
 
 Atlas is tested at two levels.
 
-**Unit tests check the code** (63 tests, no API key or network needed). They
+**Unit tests check the code** (67 tests, no API key or network needed). They
 use a scripted fake model and fake Outlook and Slack clients. They cover the
 agent loop, every tool, the approval gate (approve, decline, no approver), the
 web API including the streamed events, the message sources, and preferences.

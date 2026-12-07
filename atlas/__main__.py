@@ -29,6 +29,13 @@ def ask_approval(call, store: TaskStore | None = None) -> tuple[bool, str]:
     elif call.name == "remember_preference":
         print("Atlas wants to REMEMBER this preference (used in every future plan):\n")
         print(f"  {args.get('text', '')}")
+    elif call.name == "delete_plan":
+        plan = store.latest_plan() if store else None
+        if plan:
+            print(f"Atlas wants to DELETE your plan for the week of {plan['week_start']}:\n")
+            print(plan["content"])
+        else:
+            print("Atlas wants to DELETE your plan, but there's no saved plan.")
     elif call.name == "delete_draft":
         # Show the draft itself: "delete draft 3" alone doesn't tell you what you'd lose.
         draft = store.get_draft(args.get("draft_id", 0)) if store else None

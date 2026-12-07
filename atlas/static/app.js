@@ -91,6 +91,7 @@ const STEPS = {
   save_reply_draft: ["✍️", "Drafted a reply", "Drafting a reply"],
   list_drafts: ["📝", "Checked drafts", "Checking drafts"],
   delete_draft: ["🗑️", "Asked to delete a draft", "Asking to delete a draft"],
+  delete_plan: ["🗑️", "Asked to delete the plan", "Asking to delete the plan"],
   remember_preference: ["💡", "Suggested a preference", "Suggesting a preference"],
   list_preferences: ["💡", "Checked your preferences", "Checking your preferences"],
 };
@@ -175,6 +176,24 @@ function WeekGrid({ text, titles, tasks = [] }) {
   </div>`;
 }
 
+// "Delete plan" with a quick inline confirm. Your click is the approval, so it
+// goes straight to the database (asking in chat goes through an approval card).
+function DeletePlanButton({ onDeleted }) {
+  const [confirming, setConfirming] = useState(false);
+  async function remove() {
+    await fetch("/api/plan", { method: "DELETE" });
+    setConfirming(false);
+    onDeleted();
+  }
+  return confirming
+    ? html`<span class="confirm-row">
+        <span class="confirm-text">Delete this plan?</span>
+        <button class="btn ghost sm" onClick=${() => setConfirming(false)}>Cancel</button>
+        <button class="btn danger sm" onClick=${remove}>Delete</button>
+      </span>`
+    : html`<button class="btn ghost sm" onClick=${() => setConfirming(true)}>🗑️ Delete plan</button>`;
+}
+
 function PlanView({ text, titles }) {
   const { days, summary } = parsePlan(text);
   if (!days.length) return html`<pre>${text}</pre>`;
@@ -244,7 +263,7 @@ function Activity({ steps, live, thinking }) {
   </div>`;
 }
 
-function ApprovalCard({ approval, onAnswer, busy, titles, tasks, drafts = [] }) {
+function ApprovalCard({ approval, onAnswer, busy, titles, tasks, drafts = [], plan = null }) {
   const [rejecting, setRejecting] = useState(false);
   const [feedback, setFeedback] = useState("");
   const { tool, args } = approval;
@@ -256,6 +275,11 @@ function ApprovalCard({ approval, onAnswer, busy, titles, tasks, drafts = [] }) 
   } else if (tool === "save_reply_draft") {
     title = "Save this reply draft?";
     body = html`<${EmailView} to=${args.to} subject=${args.subject} body=${args.body} />`;
+  } else if (tool === "delete_plan") {
+    title = "Delete this plan?";
+    body = plan
+      ? html`<${WeekGrid} text=${plan.content} titles=${titles} tasks=${tasks} />`
+      : html`<div class="approval-note">There's no saved plan, so nothing would be deleted.</div>`;
   } else if (tool === "delete_draft") {
     // The model only sends an id, so look the draft up: you should see what you'd lose.
     const d = drafts.find((x) => x.id === Number(args.draft_id));
@@ -403,7 +427,10 @@ function Chat({ onChange, titles, name, view, setView, plan, tasks, drafts }) {
       </div>
       ${view === "chat"
         ? html`<button class="btn ghost sm" onClick=${newChat} disabled=${busy || !messages.length}>New chat</button>`
-        : plan && html`<span class="muted-sm">Saved ${new Date(plan.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>`}
+        : plan && html`<span class="head-actions">
+            <span class="muted-sm">Saved ${new Date(plan.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+            <${DeletePlanButton} onDeleted=${onChange} />
+          </span>`}
     </div>
     ${view === "week" ? html`<div class="week-view">
       ${plan
@@ -420,7 +447,7 @@ function Chat({ onChange, titles, name, view, setView, plan, tasks, drafts }) {
           ${m.text && html`<div class="bubble">${m.text}</div>`}
         </div>
       </div>`)}
-      ${approval && html`<${ApprovalCard} approval=${approval} onAnswer=${answer} busy=${busy} titles=${titles} tasks=${tasks} drafts=${drafts} />`}
+      ${approval && html`<${ApprovalCard} approval=${approval} onAnswer=${answer} busy=${busy} titles=${titles} tasks=${tasks} drafts=${drafts} plan=${plan} />`}
       ${busy && html`<div class="row atlas"><div class="avatar">A</div>
         <div class="stack">
           ${live.length || thinking
@@ -566,7 +593,10 @@ function Sidebar({ data, onChange, titles, openWeek }) {
     <div class="tab-body">
       ${tab === "tasks" && html`<${Tasks} tasks=${data.tasks} onChange=${onChange} />`}
       ${tab === "plan" && (data.plan
-        ? html`<button class="btn ghost sm open-week" onClick=${openWeek}>🗓️ Open calendar view</button>
+        ? html`<div class="plan-actions">
+              <button class="btn ghost sm" onClick=${openWeek}>🗓️ Open calendar view</button>
+              <${DeletePlanButton} onDeleted=${onChange} />
+            </div>
             <${PlanView} text=${data.plan.content} titles=${titles} />`
         : html`<div class="empty"><span class="big">🗓️</span>No saved plan yet.<br/>Ask Atlas to plan your week.</div>`)}
       ${tab === "drafts" && html`<${Drafts} drafts=${data.drafts} onChange=${onChange} />`}

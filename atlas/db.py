@@ -101,6 +101,16 @@ class TaskStore:
         row = self.conn.execute("SELECT * FROM plans ORDER BY id DESC LIMIT 1").fetchone()
         return dict(row) if row else None
 
+    def delete_plan(self) -> dict:
+        """Delete the current plan (the latest one), plus earlier saved versions of
+        the same week, so an old version doesn't reappear in its place."""
+        plan = self.latest_plan()
+        if plan is None:
+            raise ValueError("There's no saved plan to delete")
+        cur = self.conn.execute("DELETE FROM plans WHERE week_start = ?", (plan["week_start"],))
+        self.conn.commit()
+        return {"week_start": plan["week_start"], "deleted": True, "versions_deleted": cur.rowcount}
+
     # --- reply drafts ------------------------------------------------------
 
     def save_draft(self, to: str, subject: str, body: str, message_id: str | None = None) -> dict:
