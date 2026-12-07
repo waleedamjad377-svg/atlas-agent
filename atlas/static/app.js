@@ -112,13 +112,21 @@ function parsePlan(text) {
     } else if (/^[-•*]\s+/.test(line) && days.length) {
       days[days.length - 1].items.push(line.replace(/^[-•*]\s+/, ""));
     } else {
-      summary.push(line.replace(/^\**|\**$/g, ""));
+      // Drop list markers and bold stars the model puts around its summary ("- - Summary", "**...**").
+      summary.push(line.replace(/^[-•*–—\s]+/, "").replace(/\**$/, ""));
     }
   }
   return { days, summary: summary.join(" ") };
 }
 
 // --- components ----------------------------------------------------------------
+
+function Bold({ text }) {
+  // Models write **bold** in replies. Show it as bold instead of raw stars.
+  // We only handle **...**: a tiny, safe subset of markdown (no HTML is ever injected).
+  return text.split(/(\*\*[^*\n]+\*\*)/).map((part, i) =>
+    /^\*\*[^*\n]+\*\*$/.test(part) ? html`<strong key=${i}>${part.slice(2, -2)}</strong>` : part);
+}
 
 function TaskRefs({ text, titles, short = false }) {
   // "Draft intro for [#3]" -> "Draft intro for" + a pill showing task 3's title.
@@ -444,7 +452,7 @@ function Chat({ onChange, titles, name, view, setView, plan, tasks, drafts }) {
         <div class="avatar">${m.role === "user" ? (name || "You")[0].toUpperCase() : "A"}</div>
         <div class="stack">
           <${Activity} steps=${m.steps} />
-          ${m.text && html`<div class="bubble">${m.text}</div>`}
+          ${m.text && html`<div class="bubble"><${Bold} text=${m.text} /></div>`}
         </div>
       </div>`)}
       ${approval && html`<${ApprovalCard} approval=${approval} onAnswer=${answer} busy=${busy} titles=${titles} tasks=${tasks} drafts=${drafts} plan=${plan} />`}
