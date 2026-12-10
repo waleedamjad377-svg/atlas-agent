@@ -4,6 +4,8 @@ This module knows nothing about Claude. It is plain Python + SQL, so it
 can be tested on its own and reused later (e.g. by a FastAPI backend).
 """
 
+from __future__ import annotations  # lets "-> list[dict]" work below a method named list() on Python < 3.14
+
 import sqlite3
 from datetime import datetime
 from pathlib import Path

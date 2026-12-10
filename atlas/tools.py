@@ -175,7 +175,7 @@ APPROVAL_REQUIRED = {"save_plan", "delete_plan", "save_reply_draft", "delete_dra
 
 def message_tool_specs(hub: MessageHub) -> list[dict]:
     """Specs for reading messages. Built at runtime, because the list of
-    sources (outlook, slack, eml) depends on what you've connected."""
+    sources (outlook, gmail, slack, eml) depends on what you've connected."""
     names = list(hub.sources)
     return [
         {

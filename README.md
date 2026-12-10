@@ -28,7 +28,7 @@ changes something you care about waits for your **yes**.
 ## What it does
 
 - **Tracks tasks and deadlines** in a local SQLite database (add, list, complete).
-- **Reads your messages** from Outlook, Slack or a folder of `.eml` files
+- **Reads your messages** from Gmail, Outlook, Slack or a folder of `.eml` files
   (read-only), finds deadlines and turns them into tasks.
 - **Plans your week** day by day, starting big tasks early, handling overdue
   work first, and following your saved preferences.
@@ -65,6 +65,7 @@ flowchart LR
 
     TOOLS --> DB[("SQLite<br/>tasks, plans, drafts,<br/>preferences")]
     TOOLS --> HUB["MessageHub<br/>atlas/sources"]
+    HUB --> GMAIL["Gmail<br/>Gmail API, gmail.readonly"]
     HUB --> OUT["Outlook<br/>Graph, Mail.Read"]
     HUB --> SLACK["Slack<br/>user token, read scopes"]
     HUB --> EML[".eml folder"]
@@ -86,8 +87,8 @@ runs the calls and asks you first when it matters.
 
 **Two adapters keep the loop simple.** `providers/` hides the differences
 between the Gemini and Claude SDKs behind three methods and neutral types
-(`ToolCall`, `ToolResult`, `Reply`). `sources/` does the same for Outlook,
-Slack and `.eml` files. Adding a model or a message source never touches the loop.
+(`ToolCall`, `ToolResult`, `Reply`). `sources/` does the same for Gmail,
+Outlook, Slack and `.eml` files. Adding a model or a message source never touches the loop.
 
 ### One request, end to end
 
@@ -156,6 +157,7 @@ they need your approval:
 
 | Message source | How it connects | Access |
 |---|---|---|
+| Gmail | Gmail API, OAuth desktop sign-in in your browser | `gmail.readonly` (read-only) |
 | Outlook | Microsoft Graph, MSAL device-code sign-in | `Mail.Read` (read-only) |
 | Slack | User token (`xoxp-`) | read scopes only (`search:read`, `*:history`, `users:read`) |
 | `.eml` folder | Local files, no sign-in | read-only |
@@ -174,7 +176,7 @@ promises the wrong thing, or an email that tries to give it orders. Atlas
 limits what can go wrong in layers:
 
 1. **It can't send anything.** There is no send tool. Message access is
-   read-only (Graph `Mail.Read`, Slack read scopes). The worst a bad reply can
+   read-only (Gmail `gmail.readonly`, Graph `Mail.Read`, Slack read scopes). The worst a bad reply can
    do is sit in your drafts.
 2. **Saves and deletes wait for you.** `save_plan`, `delete_plan`,
    `save_reply_draft`, `delete_draft` and `remember_preference` are listed in
@@ -208,8 +210,8 @@ with approval) or type one yourself in the **You** tab.
 
 Atlas is tested at two levels.
 
-**Unit tests check the code** (67 tests, no API key or network needed). They
-use a scripted fake model and fake Outlook and Slack clients. They cover the
+**Unit tests check the code** (75 tests, no API key or network needed). They
+use a scripted fake model and fake Gmail, Outlook and Slack clients. They cover the
 agent loop, every tool, the approval gate (approve, decline, no approver), the
 web API including the streamed events, the message sources, and preferences.
 
@@ -303,6 +305,8 @@ All settings come from `.env` (copy `.env.example`). Only the API key is require
 | `ATLAS_DB_PATH` | `data/atlas.db` | Where the SQLite database lives |
 | `ATLAS_PORT` | `8000` | Port for the web app |
 | `EML_FOLDER` | off | Folder of `.eml` emails to read, e.g. `examples/emails` |
+| `GMAIL_CREDENTIALS` | `credentials.json` | Gmail OAuth client file; Gmail turns on when it exists (see below) |
+| `GMAIL_QUERY` | `-category:promotions -category:social` | Gmail search terms added to every search, e.g. `label:LUMS` |
 | `OUTLOOK_CLIENT_ID` | off | Turns on Outlook (see below) |
 | `OUTLOOK_TENANT` | `common` | Microsoft tenant; `common` accepts work, school and personal accounts |
 | `SLACK_USER_TOKEN` | off | Turns on Slack (see below) |
@@ -319,6 +323,85 @@ in the web app header and when the CLI starts.
 Set `EML_FOLDER=examples/emails` to use the samples. For your own email, open
 a message in Outlook on the web, click **...** then **Download**, and save the
 `.eml` file into a folder.
+
+### Gmail (Gmail API)
+
+Atlas reads Gmail with the **Gmail API** and the `gmail.readonly` scope, using
+an OAuth client in **your own** Google Cloud project. It's free: the Gmail API
+has no charge, and you don't need billing turned on.
+
+**Why the API and not IMAP?** IMAP with an app password would be simpler (no
+Cloud project), but an app password unlocks your *whole* mailbox, including
+sending and deleting, and only works with 2-Step Verification on. The API lets
+Atlas ask Google for read-only access, so even a buggy or tricked agent can't
+send or delete mail, and you can revoke it any time at
+<https://myaccount.google.com/permissions>. It's also how real apps do it, so
+it's the better thing to learn.
+
+**One-time setup (about 10 minutes):**
+
+1. Go to <https://console.cloud.google.com>, click the project picker at the
+   top, then **New project**. Name it `Atlas` and click **Create**. Make sure
+   it's selected.
+2. Open **APIs & Services**, then **Library**. Search **Gmail API**, open it
+   and click **Enable**.
+3. Open **Google Auth Platform** (search "OAuth consent screen" if you can't
+   find it) and click **Get started**:
+   - App name `Atlas`, user support email: your Gmail. **Next**.
+   - Audience: **External**. **Next**.
+   - Contact email: your Gmail. **Next**, agree to the policy, **Create**.
+4. Open **Audience**. Leave the publishing status as **Testing**. Under
+   **Test users**, click **Add users**, add your own Gmail address and save.
+   In Testing mode only listed test users can sign in, which is what you want
+   for a personal tool.
+5. Open **Data Access**, click **Add or remove scopes**, tick
+   `.../auth/gmail.readonly` (filter for "gmail"), then **Update** and **Save**.
+6. Open **Clients**, click **Create client**, choose application type
+   **Desktop app**, name it `Atlas desktop` and click **Create**. Click
+   **Download JSON** and save the file as `credentials.json` in the
+   `atlas-agent` folder (it's git-ignored). This file identifies your app,
+   not you: it is not your password, but keep it private anyway.
+7. Install the new dependency and start Atlas:
+
+   ```powershell
+   python -m pip install -r requirements.txt
+   python -m atlas
+   ```
+
+   Your browser opens on Google's sign-in page. Choose your account. Google
+   warns **"Google hasn't verified this app"**: that's expected for your own
+   unpublished app. Click **Continue**, allow **"Read your email"**, and close
+   the tab when it says the flow is complete. Atlas saves the token to
+   `data/gmail_token.json` (git-ignored) and prints `gmail` in its sources.
+
+**Good to know**
+
+- While the app is in Testing mode, Google expires the sign-in after **7 days**.
+  Atlas notices and opens the browser again: one more click about once a week.
+- Search uses Gmail's own search syntax (`from:`, `label:`, `has:attachment`...).
+  `GMAIL_QUERY` is added to every search; set `GMAIL_QUERY=label:LUMS` to make
+  Atlas read only your forwarded university mail (see below).
+- To start over (another account, or an `invalid_grant` error), delete
+  `data/gmail_token.json` and run Atlas again.
+
+### Reading university Outlook mail through Gmail
+
+Atlas can't read a LUMS Outlook mailbox directly, so the workaround is to
+forward it to Gmail:
+
+1. In Outlook on the web, open **Settings**, then **Mail**, then **Rules**,
+   and click **Add new rule**. Name it `To Gmail`, condition **Apply to all
+   messages**, action **Redirect to** your Gmail address. Save.
+   Use *Redirect*, not *Forward*: redirect keeps the original sender, so Atlas
+   sees "Dr. Khan" instead of every email coming from you.
+2. In Gmail, create a filter (search box, the sliders icon) with **To** set to
+   your university address, then **Create filter**, **Apply the label**
+   `LUMS`.
+3. Optionally set `GMAIL_QUERY=label:LUMS` in `.env`.
+
+If nothing arrives in Gmail, the university has blocked automatic forwarding
+to outside addresses (many Microsoft 365 setups do). Then use the `.eml`
+folder instead.
 
 ### Outlook (Microsoft Graph)
 
@@ -339,6 +422,16 @@ apps, or sign-in says **"Need admin approval"** (Atlas explains `AADSTS65001`
 and `90094` errors), ask IT to approve the app (it only reads mail), use the
 `.eml` folder, or use a personal outlook.com account.
 
+**Why direct Outlook access is off for LUMS.** A university Microsoft 365
+account lives in the university's *tenant* (its own Microsoft directory). Any
+app that reads mail through Graph needs consent in that tenant, and LUMS
+requires an administrator to give it. I asked LUMS IST, and in December 2026
+they declined because the tenant is shared with HEC and they don't approve
+third-party apps on it. That's a reasonable policy, not a bug in Atlas: so the
+Outlook source stays in the code (it works with personal outlook.com
+accounts and with tenants that allow it), and for LUMS mail Atlas reads Gmail
+instead, via the redirect rule above.
+
 ### Slack
 
 1. Go to <https://api.slack.com/apps>, click **Create New App**, then **From scratch**.
@@ -357,7 +450,7 @@ sees exactly the channels you can see.
 | `atlas/agent.py` | The agent loop, the system prompt and the approval pause. Knows nothing about any specific LLM. |
 | `atlas/tools.py` | Tool specs (what the model sees), `APPROVAL_REQUIRED`, and the dispatcher that runs tools. |
 | `atlas/providers/` | `base.py` (interface and neutral types), `gemini.py`, `claude.py`. |
-| `atlas/sources/` | `base.py` (`Message`, `MessageHub`), `outlook.py`, `slack.py`, `eml.py`. |
+| `atlas/sources/` | `base.py` (`Message`, `MessageHub`), `gmail.py`, `outlook.py`, `slack.py`, `eml.py`. |
 | `atlas/planner.py` | Builds the week overview (exact dates and grouping) the model plans from. |
 | `atlas/db.py` | SQLite storage for tasks, plans, drafts and preferences. No AI code. |
 | `atlas/web.py` | FastAPI backend: chat and approval routes (JSON and streamed), data routes. |
@@ -386,5 +479,5 @@ sees exactly the channels you can see.
 - One user and one conversation at a time. It's built as a personal local tool, not a hosted service.
 - Plans are text the model writes. The evals check them, but a calendar
   integration (writing time blocks) would be the next step.
-- Possible next steps: an LLM-as-judge eval for draft tone, calendar sync, and
-  connecting Outlook once university IT approves the app.
+- Possible next steps: an LLM-as-judge eval for draft tone, and calendar sync.
+  Direct Outlook access for LUMS was declined by IT, so uni mail comes in through Gmail.

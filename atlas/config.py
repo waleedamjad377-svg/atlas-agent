@@ -35,6 +35,11 @@ OUTLOOK_CLIENT_ID = os.getenv("OUTLOOK_CLIENT_ID", "")
 # "common" accepts both work/school and personal Microsoft accounts.
 OUTLOOK_TENANT = os.getenv("OUTLOOK_TENANT", "common")
 OUTLOOK_CACHE_PATH = _path("data/outlook_token_cache.json")  # git-ignored (data/)
+# Gmail: the OAuth client file downloaded from Google Cloud. Gmail is on when it exists.
+GMAIL_CREDENTIALS = _path(os.getenv("GMAIL_CREDENTIALS", "credentials.json"))  # git-ignored
+GMAIL_TOKEN_PATH = _path("data/gmail_token.json")  # git-ignored (data/)
+# Gmail search terms added to every search, e.g. "label:LUMS" to read only forwarded uni mail.
+GMAIL_QUERY = os.getenv("GMAIL_QUERY", "-category:promotions -category:social")
 SLACK_USER_TOKEN = os.getenv("SLACK_USER_TOKEN", "")
 EML_FOLDER = _path(os.getenv("EML_FOLDER")) if os.getenv("EML_FOLDER") else None
 

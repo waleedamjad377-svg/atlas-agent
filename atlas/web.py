@@ -296,7 +296,7 @@ def create_app(store: TaskStore, hub: MessageHub, make_agent=None) -> FastAPI:
 def main() -> None:
     import uvicorn
 
-    hub = connect_sources()  # Outlook may print a sign-in code here the first time
+    hub = connect_sources()  # Outlook/Gmail may ask you to sign in here the first time
     store = TaskStore(config.DB_PATH)
     app = create_app(store, hub)
     port = int(os.getenv("ATLAS_PORT", "8000"))

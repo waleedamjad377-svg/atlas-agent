@@ -59,14 +59,14 @@ def ask_approval(call, store: TaskStore | None = None) -> tuple[bool, str]:
 
 
 def main() -> None:
-    hub = connect_sources()  # Outlook may print a sign-in code the first time
+    hub = connect_sources()  # Outlook/Gmail may ask you to sign in the first time
     try:
         store = TaskStore(config.DB_PATH)
         agent = Agent(store, hub=hub)
     except (RuntimeError, ValueError) as e:
         sys.exit(str(e))
 
-    sources = ", ".join(hub.sources) or "none (see README to connect Outlook/Slack)"
+    sources = ", ".join(hub.sources) or "none (see README to connect Gmail, Outlook or Slack)"
     print(f"Atlas is ready ({config.PROVIDER}). Message sources: {sources}")
     print("Type a message, or 'quit' to exit.\n")
     while True:
