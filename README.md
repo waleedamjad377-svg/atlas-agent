@@ -291,6 +291,20 @@ The free tier has per-minute and per-day request limits (see
 <https://aistudio.google.com/rate-limit>). One message can use 2 or 3 requests,
 because each tool round is a model call. On a `429` error, wait a minute.
 
+### One-click start on Windows
+
+Double-click `scripts\windows\create-desktop-shortcut.bat` once. It puts an
+**Atlas** icon on your Desktop. Clicking it starts the server (in a minimised
+"Atlas server" window) and opens the browser; if Atlas is already running it
+only opens the browser, so you never get two servers.
+
+| Script | What it does |
+|---|---|
+| `start-atlas.bat` | Start Atlas if needed, then open it (`--no-browser` to skip the browser) |
+| `stop-atlas.bat` | Stop the server (closing the "Atlas server" window works too) |
+| `create-desktop-shortcut.bat` | Make the Desktop icon |
+| `enable-startup.bat` / `disable-startup.bat` | Start Atlas when you sign in to Windows, or stop doing so |
+
 ## Configuration
 
 All settings come from `.env` (copy `.env.example`). Only the API key is required.
